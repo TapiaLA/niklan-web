@@ -11,6 +11,8 @@ import Privacy from './pages/Privacy';
 import Profile from './pages/Profile';
 import Error404 from './pages/Error404'; 
 import Working from './pages/Working';
+import Manuales from './pages/Manuales';
+import ManualDetail from './pages/ManualDetail';
 
 function App() {
   return (
@@ -22,6 +24,10 @@ function App() {
         <Route path="/" element={<Landing />} />
         <Route path="/sandbox" element={<Sandbox />} />
         <Route path="/sandbox/:projectId" element={<ProjectDetail />} />
+        
+        {/* Rutas de Manuales Técnicos */}
+        <Route path="/manuales" element={<Manuales />} />
+        <Route path="/manuales/:manualId" element={<ManualDetail />} />
         
         {/* Rutas del Ecosistema Niklan Arts */}
         <Route path="/arts" element={<Arts />} /> 

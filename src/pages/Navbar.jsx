@@ -59,6 +59,7 @@ const Navbar = () => {
         
         {/* Rutas React */}
         <Link to="/sandbox" className="text-zinc-400 hover:text-cyan-300 hover:drop-shadow-[0_0_8px_rgba(0,240,255,0.5)] transition-all scale-95 hover:scale-105 active:scale-95">Proyectos ITESS</Link>
+        <Link to="/manuales" className="text-zinc-400 hover:text-cyan-300 hover:drop-shadow-[0_0_8px_rgba(0,240,255,0.5)] transition-all scale-95 hover:scale-105 active:scale-95">Manuales</Link>
         <Link to="/arts" className="text-zinc-400 hover:text-cyan-300 hover:drop-shadow-[0_0_8px_rgba(0,240,255,0.5)] transition-all scale-95 hover:scale-105 active:scale-95">Galería</Link>
 
         {/* --- ZONA AUTENTICACIÓN --- */}
@@ -111,6 +112,7 @@ const Navbar = () => {
             <a href={isHome ? "#software" : "/#software"} onClick={() => setIsMenuOpen(false)} className="text-zinc-400 hover:text-cyan-400 font-label-caps uppercase border-b border-white/5 pb-2">Software</a>
             <a href={isHome ? "#hardware" : "/#hardware"} onClick={() => setIsMenuOpen(false)} className="text-zinc-400 hover:text-cyan-400 font-label-caps uppercase border-b border-white/5 pb-2">Hardware</a>
             <Link to="/sandbox" onClick={() => setIsMenuOpen(false)} className="text-zinc-400 hover:text-cyan-400 font-label-caps uppercase border-b border-white/5 pb-2">Proyectos ITESS</Link>
+            <Link to="/manuales" onClick={() => setIsMenuOpen(false)} className="text-zinc-400 hover:text-cyan-400 font-label-caps uppercase border-b border-white/5 pb-2">Manuales</Link>
             <Link to="/arts" onClick={() => setIsMenuOpen(false)} className="text-zinc-400 hover:text-cyan-400 font-label-caps uppercase border-b border-white/5 pb-2">Galería</Link>
             
             {session ? (

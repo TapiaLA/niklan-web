@@ -33,6 +33,16 @@ const Footer = () => {
             </h3>
             <ul className="space-y-2.5 text-sm text-zinc-400">
               <li>
+                <Link to="/juegos" className="hover:text-white transition-colors">
+                  Juegos & Meowl Labs
+                </Link>
+              </li>
+              <li>
+                <Link to="/help" className="hover:text-white transition-colors">
+                  Guía de Comandos (/help)
+                </Link>
+              </li>
+              <li>
                 <Link to="/sandbox" className="hover:text-white transition-colors">
                   Proyectos ITESS
                 </Link>

@@ -126,18 +126,29 @@ const Landing = () => {
               <h2 className="font-h2 text-h2 text-on-surface">Software & AI</h2>
             </div>
 
-            <div className="bg-surface-container-low border border-white/10 rounded-lg p-grid-gutter hover:border-primary-fixed/30 hover:glow-cyan relative overflow-hidden transition-all duration-300 group">
+            <Link
+              to="/juegos/meowl"
+              className="block bg-surface-container-low border border-white/10 rounded-lg p-grid-gutter hover:border-primary-fixed/40 hover:glow-cyan relative overflow-hidden transition-all duration-300 group"
+            >
               <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary-fixed to-transparent opacity-30 group-hover:opacity-70"></div>
               <div className="flex justify-between items-start gap-2 mb-sm">
-                <h3 className="font-h3 text-h3 text-on-surface">Ecosistema Meowl & Xio</h3>
+                <h3 className="font-h3 text-h3 text-on-surface group-hover:text-primary-fixed transition-colors">
+                  Ecosistema Meowl & Xio
+                </h3>
                 <span className="bg-primary-fixed/10 text-primary-fixed font-label-caps px-2 py-1 rounded border border-primary-fixed/20 text-xs shrink-0">
-                  Node.js
+                  Meowl Labs
                 </span>
               </div>
-              <p className="font-body-md text-body-md text-on-surface-variant mb-md opacity-90">
-                Bots de IA modulares diseñados para automatización de tareas y resolución de problemas complejos.
+              <p className="font-body-md text-body-md text-on-surface-variant mb-4 opacity-90">
+                Bots de IA modulares diseñados para automatización de tareas, economía, naciones y resolución de problemas complejos.
               </p>
-            </div>
+              <div className="inline-flex items-center gap-1.5 text-xs font-label-caps uppercase text-primary-fixed">
+                <span>Explorar Meowl Labs</span>
+                <span className="material-symbols-outlined text-sm group-hover:translate-x-1 transition-transform">
+                  arrow_forward
+                </span>
+              </div>
+            </Link>
 
             <div className="bg-surface-container-low border border-white/10 rounded-lg p-grid-gutter hover:border-primary-fixed/30 hover:glow-cyan relative overflow-hidden transition-all duration-300 group">
               <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary-fixed to-transparent opacity-30 group-hover:opacity-70"></div>

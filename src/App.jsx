@@ -14,6 +14,9 @@ import Error404 from './pages/Error404';
 import Working from './pages/Working';
 import Manuales from './pages/Manuales';
 import ManualDetail from './pages/ManualDetail';
+import Juegos from './pages/Juegos';
+import MeowlHub from './pages/MeowlHub';
+import Help from './pages/Help';
 
 function App() {
   return (
@@ -32,6 +35,11 @@ function App() {
             {/* Rutas de Manuales Técnicos */}
             <Route path="/manuales" element={<Manuales />} />
             <Route path="/manuales/:manualId" element={<ManualDetail />} />
+
+            {/* Rutas de Juegos y Meowl Labs */}
+            <Route path="/juegos" element={<Juegos />} />
+            <Route path="/juegos/meowl" element={<MeowlHub />} />
+            <Route path="/help" element={<Help />} />
 
             {/* Rutas del Ecosistema Niklan Arts */}
             <Route path="/arts" element={<Arts />} />

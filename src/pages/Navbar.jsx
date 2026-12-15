@@ -54,7 +54,7 @@ const Navbar = () => {
         </Link>
 
         {/* --- MENÚ ESCRITORIO --- */}
-        <div className="hidden lg:flex gap-8 items-center font-inter text-sm tracking-tighter uppercase font-medium">
+        <div className="hidden lg:flex gap-6 xl:gap-8 items-center font-inter text-sm tracking-tighter uppercase font-medium">
           <a
             href={isHome ? '#software' : '/#software'}
             className="text-zinc-400 hover:text-cyan-300 hover:drop-shadow-[0_0_8px_rgba(0,240,255,0.5)] transition-all scale-95 hover:scale-105 active:scale-95"
@@ -68,6 +68,12 @@ const Navbar = () => {
             Hardware
           </a>
 
+          <Link
+            to="/juegos"
+            className="text-zinc-400 hover:text-cyan-300 hover:drop-shadow-[0_0_8px_rgba(0,240,255,0.5)] transition-all scale-95 hover:scale-105 active:scale-95"
+          >
+            Juegos
+          </Link>
           <Link
             to="/sandbox"
             className="text-zinc-400 hover:text-cyan-300 hover:drop-shadow-[0_0_8px_rgba(0,240,255,0.5)] transition-all scale-95 hover:scale-105 active:scale-95"
@@ -185,6 +191,13 @@ const Navbar = () => {
             >
               Hardware
             </a>
+            <Link
+              to="/juegos"
+              onClick={closeMenus}
+              className="text-zinc-400 hover:text-cyan-400 font-label-caps uppercase border-b border-white/5 pb-2"
+            >
+              Juegos
+            </Link>
             <Link
               to="/sandbox"
               onClick={closeMenus}

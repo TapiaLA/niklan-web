@@ -1,10 +1,9 @@
-import React from 'react';
 import { Link } from 'react-router-dom';
 import { proyectos } from '../proyectosData';
 
 const Sandbox = () => {
   return (
-    <div className="min-h-screen bg-surface-dim pt-32 px-8 pb-20">
+    <div className="min-h-screen bg-surface-dim pt-28 md:pt-32 px-4 md:px-8 pb-20">
       <div className="max-w-[1440px] mx-auto">
         <header className="mb-12">
           <Link to="/" className="text-primary-fixed hover:text-white flex items-center gap-2 mb-4 transition-colors w-fit">

@@ -31,7 +31,16 @@ export default {
         "xs": "4px", "sm": "12px", "md": "24px", "lg": "48px", "xl": "80px",
         "grid-margin": "32px", "grid-gutter": "24px"
       },
+      fontSize: {
+        "h1": ["clamp(2.25rem, 5vw, 3.75rem)", { lineHeight: "1.1", fontWeight: "900", letterSpacing: "-0.025em" }],
+        "h2": ["clamp(1.5rem, 3vw, 2.25rem)", { lineHeight: "1.2", fontWeight: "700", letterSpacing: "-0.015em" }],
+        "h3": ["1.25rem", { lineHeight: "1.35", fontWeight: "700" }],
+        "body-lg": ["1.125rem", { lineHeight: "1.65" }],
+        "body-md": ["0.95rem", { lineHeight: "1.6" }],
+        "label-caps": ["0.75rem", { lineHeight: "1rem", fontWeight: "600", letterSpacing: "0.08em" }],
+      },
       fontFamily: {
+        "inter": ["Inter", "sans-serif"],
         "h1": ["Inter", "sans-serif"],
         "label-caps": ["Inter", "sans-serif"],
         "h2": ["Inter", "sans-serif"],

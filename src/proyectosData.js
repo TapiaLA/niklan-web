@@ -17,7 +17,7 @@ export const proyectos = [
     desc: "Mini estación de control físico para automatización y lectura de sensores.",
     doc: "Desarrollo de hardware programado en C++ para leer y procesar datos de sensores en tiempo real. El código está optimizado para funcionar con recursos limitados garantizando una ejecución rápida.",
     image: null,
-    github: "https://github.com/tu-usuario/lka-mini",
+    github: "https://github.com/TapiaLA/LKA",
     demo: null, // Como es hardware, no tiene demo web, así que el botón de ejecutar no aparecerá
     type: "hardware"
   }

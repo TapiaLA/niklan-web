@@ -5,49 +5,50 @@
 @tailwind components;
 @tailwind utilities;
 
-body {
-  @apply bg-surface-dim text-on-surface min-h-screen antialiased selection:bg-primary-container selection:text-on-primary-container;
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-surface-dim text-on-surface min-h-screen antialiased selection:bg-primary-container/30 selection:text-white;
+  }
 }
 
 .material-symbols-outlined {
-    font-family: 'Material Symbols Outlined';
-    font-weight: normal;
-    font-style: normal;
-    font-size: 24px;
-    line-height: 1;
-    display: inline-block;
-    white-space: nowrap;
-    word-wrap: normal;
-    -webkit-font-feature-settings: 'liga';
-    -webkit-font-smoothing: antialiased;
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
+  font-size: 24px;
+  line-height: 1;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  -webkit-font-feature-settings: 'liga';
+  -webkit-font-smoothing: antialiased;
 }
 
-/* Efectos Neón y Cobre */
-.glow-cyan {
-    box-shadow: 0 0 15px 0 rgba(0, 240, 255, 0);
-    transition: box-shadow 0.3s ease, border-color 0.3s ease;
-}
-.glow-cyan:hover {
-    box-shadow: 0 0 15px 0 rgba(0, 240, 255, 0.15);
-    border-color: #00f0ff;
-}
+@layer utilities {
+  /* Efectos Neón y Cobre compatibles con variantes hover: de Tailwind */
+  .glow-cyan {
+    box-shadow: 0 0 18px 0 rgba(0, 240, 255, 0.2);
+    border-color: rgba(0, 240, 255, 0.65);
+  }
 
-.glow-copper {
-    box-shadow: 0 0 15px 0 rgba(140, 79, 16, 0);
-    transition: box-shadow 0.3s ease, border-color 0.3s ease;
-}
-.glow-copper:hover {
-    box-shadow: 0 0 15px 0 rgba(140, 79, 16, 0.15);
-    border-color: #ffd0ac;
-}
+  .glow-copper {
+    box-shadow: 0 0 18px 0 rgba(255, 208, 172, 0.2);
+    border-color: rgba(255, 208, 172, 0.65);
+  }
 
-/* Fondo de cuadrícula tecnológica */
-.bg-grid {
+  /* Fondo de cuadrícula tecnológica */
+  .bg-grid {
     background-size: 32px 32px;
-    background-image: 
-        linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
-        linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+    background-image:
+      linear-gradient(to right, rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+  }
 }
+
 /* Glitch Keyframes */
 @keyframes glitch-1 {
   0% { clip-path: inset(20% 0 80% 0); transform: translate(-2px, -2px); }
@@ -74,78 +75,16 @@ body {
 .animate-glitch-2 {
   animation: glitch-2 0.4s infinite linear alternate-reverse;
 }
-/* --- ESTILOS DEL NAVBAR NIKLAN --- */
-    .niklan-navbar {
-      background-color: rgba(5, 5, 5, 0.85) !important; /* Negro translúcido */
-      backdrop-filter: blur(12px); /* Efecto cristal desenfocado */
-      -webkit-backdrop-filter: blur(12px);
-      border-bottom: 1px solid rgba(34, 197, 94, 0.2) !important; /* Borde verde sutil */
-      box-shadow: 0 4px 20px rgba(0, 0, 0, 0.6);
-      transition: all 0.3s ease-in-out;
-    }
 
-    .niklan-navbar .nav-link {
-      color: rgba(255, 255, 255, 0.7) !important;
-      font-weight: 500;
-      letter-spacing: 1px;
-      text-transform: uppercase;
-      font-size: 0.85rem;
-      transition: all 0.3s ease;
-      position: relative;
-    }
-
-    /* Brillo verde al pasar el ratón o estar activo */
-    .niklan-navbar .nav-link:hover, 
-    .niklan-navbar .nav-link.active {
-      color: #22c55e !important;
-      text-shadow: 0 0 10px rgba(34, 197, 94, 0.6);
-    }
-    /* =========================================
-   ESTILOS PERSONALIZADOS NIKLAN ARTS (CSS PURO)
-   ========================================= */
-
-/* 1. SCROLLBAR CYBERPUNK (Para navegadores Webkit) */
-::-webkit-scrollbar {
-  width: 8px;
-}
-::-webkit-scrollbar-track {
-  background: #0d1117;
-}
-::-webkit-scrollbar-thumb {
-  background: #22c55e;
-  border-radius: 4px;
-}
-::-webkit-scrollbar-thumb:hover {
-  background: #16a34a;
-}
-
-/* 2. COMPORTAMIENTO GLOBAL */
-html {
-  scroll-behavior: smooth;
-}
-
-/* 3. TÍTULOS GLITCH (Efecto de sombra doble) */
-.glitch-title {
-  color: #f01616;
-  text-shadow: 2px 2px #000;
-  font-weight: bold;
-  text-transform: uppercase;
-  letter-spacing: 2px;
-}
-.glitch-title-success {
-  color: #22c55e;
-  text-shadow: 2px 2px #000, 0 0 15px rgba(34, 197, 94, 0.4);
-}
-
-/* 4. ANIMACIONES GLOBALES (Fade In) */
+/* Animación Fade In */
 .fade-in {
-  animation: fadeIn 0.8s ease-in-out forwards;
+  animation: fadeIn 0.5s ease-out forwards;
 }
 
 @keyframes fadeIn {
   from {
     opacity: 0;
-    transform: translateY(30px);
+    transform: translateY(16px);
   }
   to {
     opacity: 1;
@@ -153,13 +92,17 @@ html {
   }
 }
 
-/* 5. RESPLANDOR (Shadow Glow) */
-.shadow-glow {
-  text-shadow: 0 0 10px rgba(34, 197, 94, 0.5);
+/* Scrollbar personalizada */
+::-webkit-scrollbar {
+  width: 8px;
 }
-
-/* 6. CORRECCIÓN DE SELECCIÓN DE TEXTO */
-::selection {
-  background: rgba(34, 197, 94, 0.3); /* Fondo verde tenue */
-  color: white;
+::-webkit-scrollbar-track {
+  background: #0e0e0f;
+}
+::-webkit-scrollbar-thumb {
+  background: #27272a;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #00f0ff;
 }

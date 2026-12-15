@@ -1,4 +1,3 @@
-import React from 'react';
 import { Link } from 'react-router-dom';
 
 const Error404 = () => {
@@ -36,7 +35,7 @@ const Error404 = () => {
               to="/arts" 
               className="flex items-center justify-center gap-2 bg-transparent border border-zinc-700 text-zinc-300 px-6 py-3 rounded font-bold uppercase hover:bg-zinc-800 hover:text-white transition-all duration-300"
             >
-              <span className="material-symbols-outlined">images</span>
+              <span className="material-symbols-outlined">photo_library</span>
               Ir a Galería
             </Link>
           </div>

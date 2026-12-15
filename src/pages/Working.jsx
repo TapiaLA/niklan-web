@@ -1,9 +1,15 @@
-import React from 'react';
 import { useNavigate } from 'react-router-dom';
 
 const Working = () => {
-  // Hook de react-router-dom para navegar en el historial
   const navigate = useNavigate();
+
+  const handleGoBack = () => {
+    if (window.history.length > 1) {
+      navigate(-1);
+    } else {
+      navigate('/');
+    }
+  };
 
   return (
     <div className="min-h-screen bg-[#0d1117] pt-[120px] pb-20 relative overflow-hidden flex flex-col items-center justify-center font-sans text-on-surface">
@@ -30,9 +36,9 @@ const Working = () => {
           </p>
          
           <div className="flex flex-col sm:flex-row justify-center gap-4 w-full sm:w-auto">
-            {/* Botón de regreso que usa la función navigate(-1) para volver a la pestaña anterior */}
-            <button 
-              onClick={() => navigate(-1)}
+            <button
+              type="button"
+              onClick={handleGoBack}
               className="flex items-center justify-center gap-2 bg-cyan-400/10 border border-cyan-400 text-cyan-400 px-6 py-3 rounded font-bold uppercase hover:bg-cyan-400 hover:text-black transition-all duration-300 shadow-[0_0_15px_rgba(0,240,255,0.2)]"
             >
               <span className="material-symbols-outlined">arrow_back</span>

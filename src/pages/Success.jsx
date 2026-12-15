@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 
 const Success = () => {
@@ -26,7 +26,7 @@ const Success = () => {
           
           {isLoading ? (
             /* --- ESTADO 1: PANTALLA DE CARGA --- */
-            <div className="flex flex-col items-center justify-center animate-in fade-in duration-500">
+            <div className="flex flex-col items-center justify-center fade-in">
               
               {/* Spinner Cyberpunk (Doble Anillo) */}
               <div className="relative w-20 h-20 flex items-center justify-center mb-8">
@@ -45,7 +45,7 @@ const Success = () => {
             </div>
           ) : (
             /* --- ESTADO 2: PAGO EXITOSO --- */
-            <div className="flex flex-col items-center animate-in zoom-in-95 duration-700 w-full">
+            <div className="flex flex-col items-center fade-in w-full">
               
               {/* Icono de Éxito */}
               <span className="material-symbols-outlined text-green-500 text-[80px] mb-6 drop-shadow-[0_0_20px_rgba(34,197,94,0.5)]">

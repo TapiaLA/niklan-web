@@ -348,13 +348,13 @@ const VincularWhatsAppCard = ({ accessToken, userEmail, onUnauthorized }) => {
   return (
     <section
       aria-label="Estado de WhatsApp Meowl"
-      className={`rounded-2xl p-5 sm:p-6 h-full flex flex-col justify-between border transition-colors ${
+      className={`rounded-2xl p-5 sm:p-6 h-auto min-w-0 flex flex-col border transition-colors ${
         isLinkedCard
           ? 'bg-portal-success-bg border-portal-success-border'
           : 'bg-portal-surface border-portal-border'
       }`}
     >
-      <div className="flex flex-col flex-1 justify-between gap-4">
+      <div className="flex flex-col gap-4 min-w-0">
         <header
           className={`flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b ${
             isLinkedCard ? 'border-portal-success-border/80' : 'border-portal-border'

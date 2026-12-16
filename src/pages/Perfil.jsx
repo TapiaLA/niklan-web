@@ -82,9 +82,9 @@ const Perfil = () => {
           </div>
         </div>
       ) : (
-        <div className="flex flex-col gap-6">
+        <div className="flex flex-col gap-6 min-w-0">
           {/* Cabecera limpia */}
-          <header className="flex flex-col gap-1">
+          <header className="flex flex-col gap-1 min-w-0">
             <h1 className="font-display text-[28px] lg:text-[32px] font-bold leading-tight tracking-tight text-portal-text">
               Mi Perfil
             </h1>
@@ -94,10 +94,10 @@ const Perfil = () => {
           {/* Fila superior: Tarjeta de Identidad (SIN Cerrar Sesión) + Tarjeta WhatsApp · Meowl */}
           <section
             aria-label="Identidad y vínculo de WhatsApp"
-            className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-5 items-stretch"
+            className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-5 items-stretch h-auto min-w-0"
           >
             {/* Columna izquierda: Identidad */}
-            <article className="bg-portal-surface border border-portal-border rounded-2xl p-5 sm:p-6 h-full flex items-center gap-4">
+            <article className="bg-portal-surface border border-portal-border rounded-2xl p-5 sm:p-6 h-auto min-w-0 flex items-center gap-4">
               {user.user_metadata?.avatar_url ? (
                 <img
                   src={user.user_metadata.avatar_url}
@@ -139,7 +139,7 @@ const Perfil = () => {
           </section>
 
           {/* Sección modular: Tu progreso en Meowl (2x2 móvil / 4 cols PC, sin datos falsos) */}
-          <section aria-labelledby="progress-heading" className="flex flex-col gap-3.5">
+          <section aria-labelledby="progress-heading" className="flex flex-col gap-3.5 h-auto min-w-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2
                 id="progress-heading"
@@ -152,11 +152,11 @@ const Perfil = () => {
               </span>
             </div>
 
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 items-stretch">
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 items-stretch h-auto min-w-0">
               {MEOWL_PROGRESS_SLOTS.map((slot) => (
                 <article
                   key={slot.id}
-                  className="bg-portal-surface border border-portal-border rounded-2xl p-4 sm:p-5 h-full flex flex-col justify-between gap-4 min-w-0"
+                  className="bg-portal-surface border border-portal-border rounded-2xl p-4 sm:p-5 h-auto min-w-0 flex flex-col gap-4"
                 >
                   <header className="flex items-center justify-between gap-2">
                     <span className="text-xs text-portal-muted truncate">{slot.label}</span>
@@ -179,16 +179,16 @@ const Perfil = () => {
           </section>
 
           {/* Sección: Espacios en Niklan (solo rutas reales o tarjetas informativas Próximamente) */}
-          <section aria-labelledby="spaces-heading" className="flex flex-col gap-3.5">
+          <section aria-labelledby="spaces-heading" className="flex flex-col gap-3.5 h-auto min-w-0">
             <h2 id="spaces-heading" className="font-display text-base font-bold text-portal-text">
               Espacios en Niklan
             </h2>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 items-stretch">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 items-stretch h-auto min-w-0">
               {/* Ruta real activa: /profile */}
               <Link
                 to="/profile"
-                className="bg-portal-surface border border-portal-border hover:border-portal-accent rounded-2xl p-4 sm:p-5 h-full flex items-center justify-between gap-3 transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-portal-accent"
+                className="bg-portal-surface border border-portal-border hover:border-portal-accent rounded-2xl p-4 sm:p-5 h-auto min-w-0 flex items-center justify-between gap-3 transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-portal-accent"
               >
                 <div className="flex items-center gap-3.5 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-portal-inner border border-portal-inner-border text-portal-accent flex items-center justify-center shrink-0">
@@ -214,7 +214,7 @@ const Perfil = () => {
               </Link>
 
               {/* Tarjeta informativa no interactiva: Catálogos del Mundo */}
-              <article className="bg-portal-surface/70 border border-dashed border-portal-border rounded-2xl p-4 sm:p-5 h-full flex items-center justify-between gap-3">
+              <article className="bg-portal-surface/70 border border-dashed border-portal-border rounded-2xl p-4 sm:p-5 h-auto min-w-0 flex items-center justify-between gap-3">
                 <div className="flex items-center gap-3.5 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-portal-inner border border-portal-inner-border text-portal-muted flex items-center justify-center shrink-0">
                     <span className="material-symbols-outlined text-[20px]" aria-hidden="true">

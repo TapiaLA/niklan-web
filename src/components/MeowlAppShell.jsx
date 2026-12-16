@@ -388,7 +388,7 @@ const MeowlAppShell = () => {
       {/* =====================================================================
           CONTENIDO PRINCIPAL (lg:pl-16 fijo para no moverse con sidebar flotante)
          ===================================================================== */}
-      <main className="flex-1 min-w-0 lg:pl-16 pb-20 lg:pb-10">
+      <main className="flex-grow basis-auto w-full min-w-0 lg:pl-16 pb-20 lg:pb-10">
         <Outlet />
       </main>
 

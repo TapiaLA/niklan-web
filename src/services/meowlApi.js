@@ -1,0 +1,79 @@
+const API_BASE_URL = (
+  import.meta.env.VITE_API_BASE_URL || 'https://api.niklan.org'
+).replace(/\/+$/, '');
+
+export class MeowlApiError extends Error {
+  constructor(message, { status = 0, code = 'UNKNOWN', retryAfter = null, data = null } = {}) {
+    super(message);
+    this.name = 'MeowlApiError';
+    this.status = status;
+    this.code = code;
+    this.retryAfter = retryAfter;
+    this.data = data;
+  }
+}
+
+const requestMeowlApi = async (path, { method = 'GET', accessToken } = {}) => {
+  if (!accessToken) {
+    throw new MeowlApiError('Tu sesión expiró. Inicia sesión nuevamente.', {
+      status: 401,
+      code: 'UNAUTHORIZED',
+    });
+  }
+
+  let response;
+  try {
+    response = await fetch(`${API_BASE_URL}${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: 'application/json',
+      },
+    });
+  } catch {
+    throw new MeowlApiError(
+      'No se pudo conectar con api.niklan.org. Verifica tu conexión o intenta de nuevo en unos instantes.',
+      { status: 0, code: 'NETWORK_ERROR' }
+    );
+  }
+
+  let data = null;
+  try {
+    data = await response.json();
+  } catch {
+    // Respuesta sin cuerpo JSON
+  }
+
+  if (response.status === 401) {
+    throw new MeowlApiError(
+      data?.error || data?.mensaje || 'Tu sesión expiró. Inicia sesión nuevamente.',
+      { status: 401, code: 'UNAUTHORIZED', data }
+    );
+  }
+
+  if (response.status === 429) {
+    const retryAfterHeader = response.headers.get('Retry-After');
+    const retryAfter = retryAfterHeader ? parseInt(retryAfterHeader, 10) : null;
+    throw new MeowlApiError(
+      data?.error ||
+        data?.mensaje ||
+        'Has hecho demasiadas solicitudes seguidas. Espera unos segundos antes de volver a intentar.',
+      { status: 429, code: 'RATE_LIMITED', retryAfter, data }
+    );
+  }
+
+  if (!response.ok) {
+    throw new MeowlApiError(
+      data?.error || data?.mensaje || `Error del servidor (${response.status}). Intenta de nuevo.`,
+      { status: response.status, code: 'SERVER_ERROR', data }
+    );
+  }
+
+  return data;
+};
+
+export const getVinculacionEstado = (accessToken) =>
+  requestMeowlApi('/api/vincular/estado', { method: 'GET', accessToken });
+
+export const generarCodigoVinculacion = (accessToken) =>
+  requestMeowlApi('/api/vincular/generar', { method: 'POST', accessToken });

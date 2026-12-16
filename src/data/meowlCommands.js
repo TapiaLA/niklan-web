@@ -133,7 +133,7 @@ export const MEOWL_COMMANDS = [
       'Vincula tu cuenta del bot con niklan.org usando el código temporal generado desde tu panel web.',
     example: '/vincular MWL-8492',
     copyText: '/vincular ',
-    badge: 'Próximamente — Fase 3',
+    badge: 'Web + WhatsApp',
   },
 
   // =========================================================================

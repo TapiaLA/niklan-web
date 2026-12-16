@@ -1,28 +1,17 @@
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { supabase } from '../lib/supabase';
+import { useAuth } from '../context/authContext';
 
 const Navbar = () => {
-  const [session, setSession] = useState(null);
+  const { session, signOut } = useAuth();
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isProfileOpen, setIsProfileOpen] = useState(false);
 
   const location = useLocation();
   const isHome = location.pathname === '/';
 
-  useEffect(() => {
-    if (!supabase) return;
-    supabase.auth.getSession().then(({ data: { session } }) => setSession(session));
-    const {
-      data: { subscription },
-    } = supabase.auth.onAuthStateChange((_event, nextSession) => setSession(nextSession));
-    return () => subscription.unsubscribe();
-  }, []);
-
   const handleLogout = async () => {
-    if (supabase) {
-      await supabase.auth.signOut();
-    }
+    await signOut();
     setIsProfileOpen(false);
     setIsMenuOpen(false);
   };
@@ -127,7 +116,15 @@ const Navbar = () => {
                   </span>
                 </button>
                 {isProfileOpen && (
-                  <div className="absolute right-0 mt-3 w-48 bg-zinc-900 border border-white/10 rounded shadow-xl py-2">
+                  <div className="absolute right-0 mt-3 w-52 bg-zinc-900 border border-white/10 rounded shadow-xl py-2">
+                    <Link
+                      to="/juegos/meowl#cuenta-meowl"
+                      onClick={() => setIsProfileOpen(false)}
+                      className="flex items-center gap-3 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-800 hover:text-cyan-400 transition-colors"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">vpn_key</span>
+                      Meowl (/vincular)
+                    </Link>
                     <Link
                       to="/profile"
                       onClick={() => setIsProfileOpen(false)}
@@ -150,7 +147,7 @@ const Navbar = () => {
               </div>
             ) : (
               <Link
-                to="/working"
+                to="/juegos/meowl#cuenta-meowl"
                 className="flex items-center gap-2 text-cyan-400 border border-cyan-400/30 px-4 py-2 rounded font-label-caps uppercase text-xs hover:bg-cyan-400 hover:text-black transition-all"
               >
                 <span className="material-symbols-outlined text-[18px]">login</span> Entrar
@@ -230,6 +227,13 @@ const Navbar = () => {
             {session ? (
               <div className="pt-4 flex flex-col gap-3">
                 <Link
+                  to="/juegos/meowl#cuenta-meowl"
+                  onClick={closeMenus}
+                  className="flex items-center gap-3 text-cyan-400"
+                >
+                  <span className="material-symbols-outlined">vpn_key</span> Meowl (/vincular)
+                </Link>
+                <Link
                   to="/profile"
                   onClick={closeMenus}
                   className="flex items-center gap-3 text-cyan-400"
@@ -246,7 +250,7 @@ const Navbar = () => {
               </div>
             ) : (
               <Link
-                to="/working"
+                to="/juegos/meowl#cuenta-meowl"
                 onClick={closeMenus}
                 className="mt-4 w-full bg-cyan-400/10 border border-cyan-400 text-cyan-400 py-3 rounded font-label-caps uppercase flex justify-center items-center gap-2"
               >

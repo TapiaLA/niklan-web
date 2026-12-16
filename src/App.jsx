@@ -1,4 +1,5 @@
 import { BrowserRouter as Router, Routes, Route } from 'react-router-dom';
+import { AuthProvider } from './context/AuthProvider';
 import ScrollToTop from './components/ScrollToTop';
 import Footer from './components/Footer';
 import Navbar from './pages/Navbar';
@@ -20,44 +21,46 @@ import Help from './pages/Help';
 
 function App() {
   return (
-    <Router>
-      <ScrollToTop />
-      <div className="min-h-screen flex flex-col">
-        {/* Navbar global que se renderiza en todas las vistas */}
-        <Navbar />
+    <AuthProvider>
+      <Router>
+        <ScrollToTop />
+        <div className="min-h-screen flex flex-col">
+          {/* Navbar global que se renderiza en todas las vistas */}
+          <Navbar />
 
-        <div className="flex-grow">
-          <Routes>
-            <Route path="/" element={<Landing />} />
-            <Route path="/sandbox" element={<Sandbox />} />
-            <Route path="/sandbox/:projectId" element={<ProjectDetail />} />
+          <div className="flex-grow">
+            <Routes>
+              <Route path="/" element={<Landing />} />
+              <Route path="/sandbox" element={<Sandbox />} />
+              <Route path="/sandbox/:projectId" element={<ProjectDetail />} />
 
-            {/* Rutas de Manuales Técnicos */}
-            <Route path="/manuales" element={<Manuales />} />
-            <Route path="/manuales/:manualId" element={<ManualDetail />} />
+              {/* Rutas de Manuales Técnicos */}
+              <Route path="/manuales" element={<Manuales />} />
+              <Route path="/manuales/:manualId" element={<ManualDetail />} />
 
-            {/* Rutas de Juegos y Meowl Labs */}
-            <Route path="/juegos" element={<Juegos />} />
-            <Route path="/juegos/meowl" element={<MeowlHub />} />
-            <Route path="/help" element={<Help />} />
+              {/* Rutas de Juegos y Meowl Labs */}
+              <Route path="/juegos" element={<Juegos />} />
+              <Route path="/juegos/meowl" element={<MeowlHub />} />
+              <Route path="/help" element={<Help />} />
 
-            {/* Rutas del Ecosistema Niklan Arts */}
-            <Route path="/arts" element={<Arts />} />
-            <Route path="/profile" element={<Profile />} />
-            <Route path="/privacy" element={<Privacy />} />
-            <Route path="/terms" element={<Terms />} />
-            <Route path="/success" element={<Success />} />
-            <Route path="/working" element={<Working />} />
+              {/* Rutas del Ecosistema Niklan Arts */}
+              <Route path="/arts" element={<Arts />} />
+              <Route path="/profile" element={<Profile />} />
+              <Route path="/privacy" element={<Privacy />} />
+              <Route path="/terms" element={<Terms />} />
+              <Route path="/success" element={<Success />} />
+              <Route path="/working" element={<Working />} />
 
-            {/* Ruta para capturar cualquier URL inválida (Error 404) */}
-            <Route path="*" element={<Error404 />} />
-          </Routes>
+              {/* Ruta para capturar cualquier URL inválida (Error 404) */}
+              <Route path="*" element={<Error404 />} />
+            </Routes>
+          </div>
+
+          {/* Footer global unificado */}
+          <Footer />
         </div>
-
-        {/* Footer global unificado */}
-        <Footer />
-      </div>
-    </Router>
+      </Router>
+    </AuthProvider>
   );
 }
 

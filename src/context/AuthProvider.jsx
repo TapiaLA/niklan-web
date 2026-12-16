@@ -95,7 +95,7 @@ export const AuthProvider = ({ children }) => {
       email: email.trim(),
       password,
       options: {
-        emailRedirectTo: `${window.location.origin}/juegos/meowl`,
+        emailRedirectTo: `${window.location.origin}/perfil`,
       },
     });
 
@@ -131,7 +131,7 @@ export const AuthProvider = ({ children }) => {
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        redirectTo: `${window.location.origin}/juegos/meowl`,
+        redirectTo: `${window.location.origin}/perfil`,
       },
     });
 

@@ -2,6 +2,8 @@ const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || 'https://api.niklan.org'
 ).replace(/\/+$/, '');
 
+const OFFLINE_STATUS_CODES = new Set([502, 503, 504, 520, 521, 522, 523, 524, 530]);
+
 export class MeowlApiError extends Error {
   constructor(message, { status = 0, code = 'UNKNOWN', retryAfter = null, data = null } = {}) {
     super(message);
@@ -31,17 +33,25 @@ const requestMeowlApi = async (path, { method = 'GET', accessToken } = {}) => {
       },
     });
   } catch {
-    throw new MeowlApiError(
-      'No se pudo conectar con api.niklan.org. Verifica tu conexión o intenta de nuevo en unos instantes.',
-      { status: 0, code: 'NETWORK_ERROR' }
-    );
+    throw new MeowlApiError('Servidor de Meowl fuera de línea por el momento.', {
+      status: 0,
+      code: 'SERVER_OFFLINE',
+    });
   }
 
   let data = null;
   try {
     data = await response.json();
   } catch {
-    // Respuesta sin cuerpo JSON
+    // Respuesta sin cuerpo JSON (ej. página HTML de Cloudflare cuando el túnel está apagado)
+  }
+
+  if (OFFLINE_STATUS_CODES.has(response.status)) {
+    throw new MeowlApiError('Servidor de Meowl fuera de línea por el momento.', {
+      status: response.status,
+      code: 'SERVER_OFFLINE',
+      data,
+    });
   }
 
   if (response.status === 401) {
@@ -57,14 +67,14 @@ const requestMeowlApi = async (path, { method = 'GET', accessToken } = {}) => {
     throw new MeowlApiError(
       data?.error ||
         data?.mensaje ||
-        'Has hecho demasiadas solicitudes seguidas. Espera unos segundos antes de volver a intentar.',
+        'Demasiadas solicitudes seguidas. Espera unos segundos antes de volver a intentar.',
       { status: 429, code: 'RATE_LIMITED', retryAfter, data }
     );
   }
 
   if (!response.ok) {
     throw new MeowlApiError(
-      data?.error || data?.mensaje || `Error del servidor (${response.status}). Intenta de nuevo.`,
+      data?.error || data?.mensaje || `No se pudo completar la solicitud (${response.status}).`,
       { status: response.status, code: 'SERVER_ERROR', data }
     );
   }

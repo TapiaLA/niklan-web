@@ -118,12 +118,20 @@ const Navbar = () => {
                 {isProfileOpen && (
                   <div className="absolute right-0 mt-3 w-52 bg-zinc-900 border border-white/10 rounded shadow-xl py-2">
                     <Link
-                      to="/juegos/meowl#cuenta-meowl"
+                      to="/perfil"
                       onClick={() => setIsProfileOpen(false)}
                       className="flex items-center gap-3 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-800 hover:text-cyan-400 transition-colors"
                     >
-                      <span className="material-symbols-outlined text-[18px]">vpn_key</span>
-                      Meowl (/vincular)
+                      <span className="material-symbols-outlined text-[18px]">person</span>
+                      Mi Perfil
+                    </Link>
+                    <Link
+                      to="/juegos/meowl"
+                      onClick={() => setIsProfileOpen(false)}
+                      className="flex items-center gap-3 px-4 py-2 text-sm text-zinc-300 hover:bg-zinc-800 hover:text-cyan-400 transition-colors"
+                    >
+                      <span className="material-symbols-outlined text-[18px]">smart_toy</span>
+                      Meowl Labs
                     </Link>
                     <Link
                       to="/profile"
@@ -147,7 +155,7 @@ const Navbar = () => {
               </div>
             ) : (
               <Link
-                to="/juegos/meowl#cuenta-meowl"
+                to="/login"
                 className="flex items-center gap-2 text-cyan-400 border border-cyan-400/30 px-4 py-2 rounded font-label-caps uppercase text-xs hover:bg-cyan-400 hover:text-black transition-all"
               >
                 <span className="material-symbols-outlined text-[18px]">login</span> Entrar
@@ -227,11 +235,18 @@ const Navbar = () => {
             {session ? (
               <div className="pt-4 flex flex-col gap-3">
                 <Link
-                  to="/juegos/meowl#cuenta-meowl"
+                  to="/perfil"
                   onClick={closeMenus}
                   className="flex items-center gap-3 text-cyan-400"
                 >
-                  <span className="material-symbols-outlined">vpn_key</span> Meowl (/vincular)
+                  <span className="material-symbols-outlined">person</span> Mi Perfil
+                </Link>
+                <Link
+                  to="/juegos/meowl"
+                  onClick={closeMenus}
+                  className="flex items-center gap-3 text-cyan-400"
+                >
+                  <span className="material-symbols-outlined">smart_toy</span> Meowl Labs
                 </Link>
                 <Link
                   to="/profile"
@@ -250,11 +265,11 @@ const Navbar = () => {
               </div>
             ) : (
               <Link
-                to="/juegos/meowl#cuenta-meowl"
+                to="/login"
                 onClick={closeMenus}
                 className="mt-4 w-full bg-cyan-400/10 border border-cyan-400 text-cyan-400 py-3 rounded font-label-caps uppercase flex justify-center items-center gap-2"
               >
-                <span className="material-symbols-outlined">login</span> Entrar al Sistema
+                <span className="material-symbols-outlined">login</span> Entrar
               </Link>
             )}
           </div>

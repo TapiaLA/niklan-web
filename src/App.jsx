@@ -18,6 +18,8 @@ import ManualDetail from './pages/ManualDetail';
 import Juegos from './pages/Juegos';
 import MeowlHub from './pages/MeowlHub';
 import Help from './pages/Help';
+import Login from './pages/Login';
+import Perfil from './pages/Perfil';
 
 function App() {
   return (
@@ -37,6 +39,10 @@ function App() {
               {/* Rutas de Manuales Técnicos */}
               <Route path="/manuales" element={<Manuales />} />
               <Route path="/manuales/:manualId" element={<ManualDetail />} />
+
+              {/* Rutas de Cuenta Niklan */}
+              <Route path="/login" element={<Login />} />
+              <Route path="/perfil" element={<Perfil />} />
 
               {/* Rutas de Juegos y Meowl Labs */}
               <Route path="/juegos" element={<Juegos />} />

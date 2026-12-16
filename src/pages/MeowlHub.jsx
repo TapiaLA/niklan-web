@@ -158,6 +158,7 @@ const VincularWhatsAppPanel = ({ accessToken, userEmail, onUnauthorized }) => {
           vinculado,
           email: data?.email || userEmail,
           vinculado_en: data?.vinculado_en || null,
+          whatsapp_mascara: data?.whatsapp_mascara || null,
         };
         setLinkStatus(nextStatus);
         setApiError('');
@@ -197,6 +198,7 @@ const VincularWhatsAppPanel = ({ accessToken, userEmail, onUnauthorized }) => {
           vinculado: Boolean(data?.vinculado),
           email: data?.email || userEmail,
           vinculado_en: data?.vinculado_en || null,
+          whatsapp_mascara: data?.whatsapp_mascara || null,
         });
         setApiError('');
       } catch (err) {
@@ -264,8 +266,9 @@ const VincularWhatsAppPanel = ({ accessToken, userEmail, onUnauthorized }) => {
           vinculado: true,
           email: data?.email || userEmail,
           vinculado_en: data?.vinculado_en || null,
+          whatsapp_mascara: data?.whatsapp_mascara || null,
         });
-        if (!data?.vinculado_en) {
+        if (!data?.vinculado_en || !data?.whatsapp_mascara) {
           await consultarEstado({ silent: true });
         }
         return;
@@ -398,6 +401,21 @@ const VincularWhatsAppPanel = ({ accessToken, userEmail, onUnauthorized }) => {
                   {formatFechaVinculacion(linkStatus.vinculado_en)}
                 </span>
               </div>
+              {linkStatus.whatsapp_mascara && (
+                <div className="sm:col-span-2 p-3.5 rounded-xl bg-surface-container-lowest border border-emerald-500/20 flex items-center justify-between gap-3 min-w-0">
+                  <div className="flex items-center gap-2 shrink-0">
+                    <span className="material-symbols-outlined text-emerald-400 text-base">
+                      chat
+                    </span>
+                    <span className="text-[10px] font-label-caps uppercase text-zinc-500">
+                      WhatsApp
+                    </span>
+                  </div>
+                  <span className="text-xs sm:text-sm font-mono text-emerald-300 tracking-wider break-all text-right">
+                    {linkStatus.whatsapp_mascara}
+                  </span>
+                </div>
+              )}
             </div>
 
             <Link

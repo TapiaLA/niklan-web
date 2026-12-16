@@ -324,123 +324,146 @@ const VincularWhatsAppCard = ({ accessToken, userEmail, onUnauthorized }) => {
 
   // Badge de cabecera consistente sin contradicciones
   const headerBadge = linkStatus?.vinculado
-    ? { label: 'Vinculada', cls: 'text-emerald-300 bg-emerald-500/10 border-emerald-500/30' }
+    ? {
+        label: 'Vinculada',
+        cls: 'text-portal-success bg-portal-inner border-portal-success-border',
+      }
     : isOffline && !linkStatus
-      ? { label: 'Fuera de línea', cls: 'text-zinc-400 bg-white/5 border-white/10' }
+      ? {
+          label: 'En pausa',
+          cls: 'text-portal-muted bg-portal-inner border-portal-inner-border',
+        }
       : statusLoading && !linkStatus
-        ? { label: 'Verificando', cls: 'text-zinc-400 bg-white/5 border-white/10' }
-        : { label: 'Sin vincular', cls: 'text-amber-300 bg-amber-500/10 border-amber-500/30' };
+        ? {
+            label: 'Verificando',
+            cls: 'text-portal-muted bg-portal-inner border-portal-inner-border',
+          }
+        : {
+            label: 'Sin vincular',
+            cls: 'text-amber-300 bg-amber-500/10 border-amber-500/30',
+          };
+
+  const isLinkedCard = Boolean(linkStatus?.vinculado);
 
   return (
-    <section className="bg-surface-container-low border border-white/10 rounded-2xl p-5 sm:p-6 flex flex-col justify-between">
-      <div>
-        <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-white/10 mb-5">
+    <section
+      aria-label="Estado de WhatsApp Meowl"
+      className={`rounded-2xl p-5 sm:p-6 h-full flex flex-col justify-between border transition-colors ${
+        isLinkedCard
+          ? 'bg-portal-success-bg border-portal-success-border'
+          : 'bg-portal-surface border-portal-border'
+      }`}
+    >
+      <div className="flex flex-col flex-1 justify-between gap-4">
+        <header
+          className={`flex flex-wrap items-center justify-between gap-2 pb-3.5 border-b ${
+            isLinkedCard ? 'border-portal-success-border/80' : 'border-portal-border'
+          }`}
+        >
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="material-symbols-outlined text-primary-fixed">chat</span>
-            <h2 className="text-base sm:text-lg font-bold text-white truncate">
+            <span
+              className={`material-symbols-outlined text-[22px] ${
+                isLinkedCard ? 'text-portal-success' : 'text-portal-accent'
+              }`}
+              aria-hidden="true"
+            >
+              chat
+            </span>
+            <h2 className="font-display text-base font-bold text-portal-text truncate">
               WhatsApp · Meowl
             </h2>
           </div>
           <span
-            className={`text-[10px] font-label-caps uppercase px-2.5 py-1 rounded-full border shrink-0 ${headerBadge.cls}`}
+            role="status"
+            className={`font-portal-mono text-[11px] uppercase tracking-wider px-2.5 py-0.5 rounded-full border shrink-0 ${headerBadge.cls}`}
           >
             {headerBadge.label}
           </span>
-        </div>
+        </header>
 
         {/* Estado 1: Cargando inicial */}
         {statusLoading && !linkStatus ? (
-          <div className="py-10 flex flex-col items-center justify-center gap-3 text-zinc-400">
-            <div className="w-7 h-7 border-2 border-white/10 border-t-primary-fixed rounded-full animate-spin"></div>
+          <div className="py-8 flex flex-col items-center justify-center gap-3 text-portal-muted">
+            <div className="w-7 h-7 border-2 border-portal-border border-t-portal-accent rounded-full animate-spin"></div>
             <span className="text-xs">Consultando estado de vinculación...</span>
           </div>
         ) : linkStatus?.vinculado ? (
           /* Estado 2: Confirmado vinculado (sin alertas contradictorias encima) */
-          <div className="space-y-4 fade-in">
-            <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/30 flex items-start gap-3">
-              <span className="material-symbols-outlined text-emerald-400 text-2xl shrink-0">
-                verified
-              </span>
-              <div className="min-w-0">
-                <h3 className="text-emerald-300 font-bold text-sm sm:text-base">
-                  Cuenta vinculada con WhatsApp
-                </h3>
-                <p className="text-xs text-zinc-300 mt-0.5 leading-relaxed">
-                  Tu cuenta de Niklan está conectada con el bot de Meowl.
-                </p>
+          <div className="space-y-3.5 fade-in">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <p className="font-portal-mono text-sm sm:text-base text-portal-text tabular-nums tracking-wide break-all">
+                {linkStatus.whatsapp_mascara || 'Número verificado'}
+              </p>
+              <div className="inline-flex items-center gap-1.5 shrink-0">
+                <span
+                  className="inline-block w-2 h-2 rounded-full bg-portal-success"
+                  aria-hidden="true"
+                />
+                <span className="text-xs font-medium text-portal-success">En línea</span>
               </div>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              {linkStatus.whatsapp_mascara && (
-                <div className="sm:col-span-2 p-3.5 rounded-xl bg-surface-container-lowest border border-emerald-500/20 flex items-center justify-between gap-3 min-w-0">
-                  <div className="flex items-center gap-2 shrink-0">
-                    <span className="material-symbols-outlined text-emerald-400 text-base">
-                      chat
-                    </span>
-                    <span className="text-[10px] font-label-caps uppercase text-zinc-500">
-                      WhatsApp
-                    </span>
-                  </div>
-                  <span className="text-xs sm:text-sm font-mono text-emerald-300 tracking-wider break-all text-right">
-                    {linkStatus.whatsapp_mascara}
-                  </span>
-                </div>
-              )}
-
-              <div className="p-3.5 rounded-xl bg-surface-container-lowest border border-white/5 min-w-0">
-                <span className="text-[10px] font-label-caps uppercase text-zinc-500 block">
-                  Correo
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="px-3 py-2.5 rounded-xl bg-portal-inner/80 border border-portal-success-border/70 min-w-0">
+                <span className="font-portal-mono text-[10px] uppercase tracking-wider text-portal-muted block">
+                  Cuenta vinculada
                 </span>
-                <span className="text-xs font-mono text-white break-all mt-1 block">
+                <span className="font-portal-mono text-xs text-portal-text break-all mt-0.5 block">
                   {linkStatus.email || userEmail}
                 </span>
               </div>
 
-              <div className="p-3.5 rounded-xl bg-surface-container-lowest border border-white/5 min-w-0">
-                <span className="text-[10px] font-label-caps uppercase text-zinc-500 block">
+              <div className="px-3 py-2.5 rounded-xl bg-portal-inner/80 border border-portal-success-border/70 min-w-0">
+                <span className="font-portal-mono text-[10px] uppercase tracking-wider text-portal-muted block">
                   Vinculada el
                 </span>
-                <span className="text-xs font-mono text-white mt-1 block">
+                <span className="font-portal-mono text-xs text-portal-text mt-0.5 block">
                   {formatFechaVinculacion(linkStatus.vinculado_en)}
                 </span>
               </div>
             </div>
           </div>
         ) : isOffline && !linkStatus ? (
-          /* Estado 3: Servidor de Meowl apagado / fuera de línea (vista única limpia) */
-          <div className="p-5 rounded-xl bg-surface-container-lowest border border-white/10 text-center space-y-3.5">
-            <div className="w-11 h-11 rounded-full bg-white/5 border border-white/10 text-zinc-400 flex items-center justify-center mx-auto">
-              <span className="material-symbols-outlined text-2xl">cloud_off</span>
+          /* Estado 3: Servidor de Meowl apagado / pausa nocturna (vista única limpia) */
+          <div className="p-4 rounded-xl bg-portal-inner border border-portal-inner-border text-center space-y-3">
+            <div className="w-10 h-10 rounded-full bg-portal-surface border border-portal-border text-portal-muted flex items-center justify-center mx-auto">
+              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                cloud_off
+              </span>
             </div>
             <div>
-              <h3 className="text-sm font-bold text-white">
-                Servidor de Meowl fuera de línea por el momento
+              <h3 className="font-display text-sm font-bold text-portal-text">
+                Servidor en pausa nocturna o mantenimiento
               </h3>
-              <p className="text-xs text-zinc-400 mt-1 max-w-sm mx-auto leading-relaxed">
-                El servicio puede encontrarse en pausa nocturna o mantenimiento. Puedes seguir explorando los comandos y reintentar más tarde.
+              <p className="text-xs text-portal-muted mt-1 max-w-sm mx-auto leading-relaxed">
+                No pudimos contactar a api.niklan.org por el momento. Puedes explorar los comandos y reintentar más tarde.
               </p>
             </div>
             <button
               type="button"
               onClick={handleRetry}
-              className="min-h-[42px] px-5 py-2 rounded-lg bg-white/5 border border-white/15 hover:border-primary-fixed hover:text-primary-fixed text-white text-xs font-label-caps uppercase font-bold inline-flex items-center justify-center gap-2 transition-colors"
+              className="min-h-[40px] px-4 py-2 rounded-lg bg-portal-surface border border-portal-border hover:border-portal-accent hover:text-portal-accent text-portal-text text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors"
             >
-              <span className="material-symbols-outlined text-base">refresh</span>
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                refresh
+              </span>
               <span>Reintentar</span>
             </button>
           </div>
         ) : (
-          /* Estado 4: No vinculado (listo para generar código) */
-          <div className="space-y-4">
+          /* Estado 4: No vinculado (listo para generar código MWL-XXXX) */
+          <div className="space-y-3.5">
             {/* Aviso único de offline o error de API si ocurrió durante una acción */}
             {(isOffline || apiError) && (
               <div
                 role="alert"
-                className="p-3.5 rounded-xl bg-surface-container-lowest border border-amber-500/35 text-amber-200 text-xs sm:text-sm flex items-start justify-between gap-3"
+                className="p-3 rounded-xl bg-portal-inner border border-amber-500/35 text-amber-200 text-xs flex items-start justify-between gap-3"
               >
-                <div className="flex items-start gap-2.5 min-w-0">
-                  <span className="material-symbols-outlined text-base text-amber-400 shrink-0 mt-0.5">
+                <div className="flex items-start gap-2 min-w-0">
+                  <span
+                    className="material-symbols-outlined text-[16px] text-amber-400 shrink-0 mt-0.5"
+                    aria-hidden="true"
+                  >
                     {isOffline ? 'cloud_off' : 'info'}
                   </span>
                   <span className="break-words">
@@ -450,7 +473,7 @@ const VincularWhatsAppCard = ({ accessToken, userEmail, onUnauthorized }) => {
                 <button
                   type="button"
                   onClick={handleRetry}
-                  className="text-[11px] font-label-caps uppercase text-primary-fixed hover:underline shrink-0"
+                  className="font-portal-mono text-[11px] uppercase text-portal-accent hover:underline shrink-0"
                 >
                   Reintentar
                 </button>
@@ -460,9 +483,12 @@ const VincularWhatsAppCard = ({ accessToken, userEmail, onUnauthorized }) => {
             {codeExpired && !activeCode && (
               <div
                 role="status"
-                className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-start gap-2.5"
+                className="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs flex items-start gap-2"
               >
-                <span className="material-symbols-outlined text-base shrink-0 mt-0.5">
+                <span
+                  className="material-symbols-outlined text-[16px] shrink-0 mt-0.5"
+                  aria-hidden="true"
+                >
                   timer_off
                 </span>
                 <span>Tu código anterior expiró (00:00). Genera uno nuevo para continuar.</span>
@@ -470,56 +496,60 @@ const VincularWhatsAppCard = ({ accessToken, userEmail, onUnauthorized }) => {
             )}
 
             {activeCode ? (
-              <div className="space-y-3.5 fade-in">
-                <div className="p-4 sm:p-5 rounded-xl bg-black/55 border border-primary-fixed/40">
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-zinc-400 mb-3">
+              <div className="space-y-3 fade-in">
+                <div className="p-4 rounded-xl bg-portal-inner border border-portal-accent/40">
+                  <div className="flex items-center justify-between gap-2 font-portal-mono text-[11px] text-portal-muted mb-2.5">
                     <span>COMANDO DE VINCULACIÓN</span>
                     <span
-                      className={`inline-flex items-center gap-1 font-bold ${
-                        secondsLeft <= 60 ? 'text-error' : 'text-tertiary-container'
+                      className={`inline-flex items-center gap-1 font-bold tabular-nums ${
+                        secondsLeft <= 60 ? 'text-portal-danger' : 'text-portal-accent'
                       }`}
                     >
-                      <span className="material-symbols-outlined text-sm">timer</span>
+                      <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                        timer
+                      </span>
                       {formatTimer(secondsLeft)}
                     </span>
                   </div>
 
-                  <div className="bg-surface-container-lowest border border-white/10 rounded-lg px-4 py-3 text-center mb-3 overflow-x-auto">
-                    <code className="font-mono text-lg sm:text-xl font-black text-primary-fixed tracking-wider break-all">
+                  <div className="bg-portal-bg border border-portal-inner-border rounded-lg px-3.5 py-2.5 text-center mb-3 overflow-x-auto">
+                    <code className="font-portal-mono text-base sm:text-lg font-bold text-portal-accent tracking-wider break-all">
                       {activeCode.command}
                     </code>
                   </div>
 
-                  <div className="w-full h-1.5 bg-white/10 rounded-full overflow-hidden mb-4">
+                  <div className="w-full h-1.5 bg-portal-surface rounded-full overflow-hidden mb-3.5">
                     <div
                       className={`h-full transition-all duration-1000 ease-linear ${
-                        secondsLeft <= 60 ? 'bg-error' : 'bg-primary-fixed'
+                        secondsLeft <= 60 ? 'bg-portal-danger' : 'bg-portal-accent'
                       }`}
                       style={{ width: `${progressPct}%` }}
-                    ></div>
+                    />
                   </div>
 
-                  <div className="flex flex-col sm:flex-row gap-2.5">
+                  <div className="flex flex-col sm:flex-row gap-2">
                     <a
                       href={`https://wa.me/${WHATSAPP_BOT_NUMBER}?text=${encodeURIComponent(activeCode.command)}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="flex-1 min-h-[46px] px-4 py-2.5 rounded-lg font-label-caps uppercase text-xs font-bold inline-flex items-center justify-center gap-2 border border-emerald-400 bg-emerald-500 text-black hover:bg-emerald-400 transition-all"
+                      className="flex-1 min-h-[42px] px-3.5 py-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 bg-portal-success text-portal-on-accent hover:opacity-90 transition-opacity"
                     >
-                      <span className="material-symbols-outlined text-base">chat</span>
+                      <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                        chat
+                      </span>
                       <span>Abrir en WhatsApp</span>
                     </a>
 
                     <button
                       type="button"
                       onClick={handleCopyCommand}
-                      className={`flex-1 min-h-[46px] px-4 py-2.5 rounded-lg font-label-caps uppercase text-xs font-bold inline-flex items-center justify-center gap-2 border transition-all ${
+                      className={`flex-1 min-h-[42px] px-3.5 py-2 rounded-lg text-xs font-bold inline-flex items-center justify-center gap-1.5 border transition-colors ${
                         copiedCommand
-                          ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400'
-                          : 'bg-primary-fixed/15 text-primary-fixed border-primary-fixed/45 hover:bg-primary-fixed hover:text-black'
+                          ? 'bg-portal-success-bg text-portal-success border-portal-success-border'
+                          : 'bg-portal-surface text-portal-accent border-portal-border hover:border-portal-accent'
                       }`}
                     >
-                      <span className="material-symbols-outlined text-base">
+                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
                         {copiedCommand ? 'check' : 'content_copy'}
                       </span>
                       <span>{copiedCommand ? '¡Copiado!' : 'Copiar comando'}</span>
@@ -530,43 +560,48 @@ const VincularWhatsAppCard = ({ accessToken, userEmail, onUnauthorized }) => {
                     type="button"
                     onClick={() => consultarEstado({ fromManualVerify: true })}
                     disabled={isVerifying}
-                    className={`mt-2.5 w-full min-h-[42px] px-4 py-2 rounded-lg font-label-caps uppercase text-xs font-bold inline-flex items-center justify-center gap-2 border border-white/15 bg-white/5 text-white transition-all ${
+                    className={`mt-2 w-full min-h-[38px] px-3.5 py-2 rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 border border-portal-inner-border bg-portal-surface text-portal-text transition-colors ${
                       isVerifying
                         ? 'opacity-60 cursor-wait'
-                        : 'hover:border-primary-fixed hover:text-primary-fixed'
+                        : 'hover:border-portal-accent hover:text-portal-accent'
                     }`}
                   >
                     {isVerifying ? (
                       <>
-                        <span className="w-3.5 h-3.5 border-2 border-white/25 border-t-primary-fixed rounded-full animate-spin"></span>
+                        <span className="w-3.5 h-3.5 border-2 border-portal-border border-t-portal-accent rounded-full animate-spin" />
                         <span>Verificando...</span>
                       </>
                     ) : (
                       <>
-                        <span className="material-symbols-outlined text-base">sync</span>
+                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                          sync
+                        </span>
                         <span>Verificar vinculación</span>
                       </>
                     )}
                   </button>
 
-                  <p className="mt-3 pt-3 border-t border-white/10 text-[11px] text-zinc-400 leading-relaxed flex items-start gap-2">
-                    <span className="material-symbols-outlined text-sm text-primary-fixed shrink-0 mt-0.5">
+                  <p className="mt-3 pt-2.5 border-t border-portal-inner-border text-[11px] text-portal-muted leading-relaxed flex items-start gap-2">
+                    <span
+                      className="material-symbols-outlined text-[14px] text-portal-accent shrink-0 mt-0.5"
+                      aria-hidden="true"
+                    >
                       lock
                     </span>
                     <span>
-                      Envíalo por <strong className="text-zinc-200">mensaje privado al bot</strong> (no en grupos) para validar tu número real.
+                      Envíalo por <strong className="text-portal-text">mensaje privado al bot</strong> (no en grupos) para validar tu número real.
                     </span>
                   </p>
                 </div>
 
                 {verifyFeedback && (
-                  <p className="text-xs text-zinc-300 bg-white/5 border border-white/10 rounded-lg px-3.5 py-2.5">
+                  <p className="text-xs text-portal-text bg-portal-inner border border-portal-inner-border rounded-lg px-3 py-2">
                     {verifyFeedback}
                   </p>
                 )}
 
-                <div className="flex items-center gap-2 text-[11px] text-zinc-500">
-                  <span className="w-2 h-2 rounded-full bg-cyan-400 animate-pulse shrink-0"></span>
+                <div className="flex items-center gap-2 text-[11px] text-portal-muted">
+                  <span className="w-2 h-2 rounded-full bg-portal-accent animate-pulse shrink-0" />
                   <span>
                     {pollingPaused
                       ? 'Verificación automática en pausa. Usa "Verificar vinculación".'
@@ -575,8 +610,8 @@ const VincularWhatsAppCard = ({ accessToken, userEmail, onUnauthorized }) => {
                 </div>
               </div>
             ) : (
-              <div className="space-y-3.5">
-                <p className="text-xs sm:text-sm text-zinc-400 leading-relaxed">
+              <div className="space-y-2.5">
+                <p className="text-xs sm:text-sm text-portal-muted leading-relaxed">
                   Vincula tu número de WhatsApp para conectar tu progreso de Meowl con tu cuenta Niklan.
                 </p>
 
@@ -584,20 +619,20 @@ const VincularWhatsAppCard = ({ accessToken, userEmail, onUnauthorized }) => {
                   type="button"
                   onClick={handleGenerarCodigo}
                   disabled={isGenerating}
-                  className={`w-full min-h-[46px] bg-primary-fixed text-black rounded-lg font-label-caps uppercase text-xs font-bold flex items-center justify-center gap-2 transition-all ${
-                    isGenerating
-                      ? 'opacity-60 cursor-wait'
-                      : 'hover:bg-white hover:shadow-[0_0_18px_rgba(0,240,255,0.3)]'
+                  className={`w-full min-h-[44px] bg-portal-accent text-portal-on-accent rounded-lg text-xs font-bold flex items-center justify-center gap-2 transition-opacity ${
+                    isGenerating ? 'opacity-60 cursor-wait' : 'hover:opacity-90'
                   }`}
                 >
                   {isGenerating ? (
                     <>
-                      <span className="w-4 h-4 border-2 border-black/30 border-t-black rounded-full animate-spin"></span>
+                      <span className="w-4 h-4 border-2 border-portal-on-accent/30 border-t-portal-on-accent rounded-full animate-spin" />
                       <span>Generando código...</span>
                     </>
                   ) : (
                     <>
-                      <span className="material-symbols-outlined text-base">vpn_key</span>
+                      <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                        vpn_key
+                      </span>
                       <span>
                         {codeExpired
                           ? 'Generar nuevo código'
@@ -611,14 +646,16 @@ const VincularWhatsAppCard = ({ accessToken, userEmail, onUnauthorized }) => {
                   type="button"
                   onClick={() => consultarEstado({ fromManualVerify: true })}
                   disabled={isVerifying}
-                  className="w-full min-h-[40px] bg-white/5 border border-white/10 hover:border-white/25 text-zinc-300 hover:text-white rounded-lg font-label-caps uppercase text-xs inline-flex items-center justify-center gap-2 transition-colors"
+                  className="w-full min-h-[38px] bg-portal-inner border border-portal-inner-border hover:border-portal-accent text-portal-muted hover:text-portal-text rounded-lg text-xs font-medium inline-flex items-center justify-center gap-1.5 transition-colors"
                 >
-                  <span className="material-symbols-outlined text-sm">sync</span>
+                  <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                    sync
+                  </span>
                   <span>{isVerifying ? 'Verificando...' : 'Verificar vinculación'}</span>
                 </button>
 
                 {verifyFeedback && (
-                  <p className="text-xs text-zinc-400 text-center">{verifyFeedback}</p>
+                  <p className="text-xs text-portal-muted text-center">{verifyFeedback}</p>
                 )}
               </div>
             )}

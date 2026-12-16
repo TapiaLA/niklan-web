@@ -1,17 +1,15 @@
 import { useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/authContext';
-import MeowlSubnav from '../components/MeowlSubnav';
 import VincularWhatsAppCard from '../components/VincularWhatsAppCard';
 
 const MEOWL_PROGRESS_SLOTS = [
   {
     id: 'coins',
-    label: 'Coins',
+    label: 'Meowl Coins',
     value: '—',
     caption: 'Saldo y bóveda',
-    icon: 'payments',
-    accent: 'text-primary-fixed',
+    icon: 'monetization_on',
   },
   {
     id: 'rango',
@@ -19,7 +17,6 @@ const MEOWL_PROGRESS_SLOTS = [
     value: 'Nv. —',
     caption: 'Experiencia',
     icon: 'military_tech',
-    accent: 'text-tertiary-container',
   },
   {
     id: 'inventario',
@@ -27,7 +24,6 @@ const MEOWL_PROGRESS_SLOTS = [
     value: '— ítems',
     caption: 'Mochila activa',
     icon: 'backpack',
-    accent: 'text-cyan-300',
   },
   {
     id: 'mascotas',
@@ -35,7 +31,6 @@ const MEOWL_PROGRESS_SLOTS = [
     value: '—',
     caption: 'Compañero actual',
     icon: 'pets',
-    accent: 'text-emerald-300',
   },
 ];
 
@@ -48,224 +43,201 @@ const Perfil = () => {
     navigate('/login', { replace: true });
   }, [signOut, navigate]);
 
-  const handleLogout = async () => {
-    await signOut();
-  };
-
   const userDisplayName =
     user?.user_metadata?.full_name ||
     user?.user_metadata?.name ||
     user?.email?.split('@')[0] ||
     'Jugador';
-  const authProvider = user?.app_metadata?.provider === 'google' ? 'Google' : 'Correo';
+  const authProvider = user?.app_metadata?.provider === 'google' ? 'GOOGLE' : 'CORREO';
 
   return (
-    <div className="min-h-screen bg-surface-dim pt-24 md:pt-28 pb-20 px-4 md:px-8 bg-grid overflow-x-hidden">
-      <div className="max-w-[1120px] mx-auto">
-        <MeowlSubnav />
-
-        {authLoading ? (
-          <div className="py-20 flex flex-col items-center justify-center gap-3 text-zinc-400">
-            <div className="w-8 h-8 border-2 border-white/10 border-t-primary-fixed rounded-full animate-spin"></div>
-            <span className="text-xs">Cargando tu perfil...</span>
+    <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
+      {authLoading ? (
+        <div className="py-24 flex flex-col items-center justify-center gap-3 text-portal-muted">
+          <div className="w-8 h-8 border-2 border-portal-border border-t-portal-accent rounded-full animate-spin" />
+          <span className="text-xs">Cargando tu perfil...</span>
+        </div>
+      ) : !user ? (
+        /* Invitación limpia si no hay sesión activa */
+        <div className="max-w-md mx-auto my-8 bg-portal-surface border border-portal-border rounded-2xl p-6 sm:p-8 text-center">
+          <div className="w-14 h-14 rounded-2xl bg-portal-inner border border-portal-inner-border text-portal-accent flex items-center justify-center mx-auto mb-4">
+            <span className="material-symbols-outlined text-[30px]" aria-hidden="true">
+              person
+            </span>
           </div>
-        ) : !user ? (
-          /* Invitación limpia si no hay sesión activa */
-          <div className="max-w-md mx-auto my-8 bg-surface-container-low border border-white/10 rounded-2xl p-6 sm:p-8 text-center">
-            <div className="w-14 h-14 rounded-2xl bg-primary-fixed/10 border border-primary-fixed/25 text-primary-fixed flex items-center justify-center mx-auto mb-4">
-              <span className="material-symbols-outlined text-3xl">person</span>
-            </div>
-            <h1 className="text-xl sm:text-2xl font-black text-white">Tu cuenta Niklan</h1>
-            <p className="text-sm text-zinc-400 mt-2 leading-relaxed">
-              Inicia sesión para vincular tu WhatsApp con Meowl, consultar tu progreso y acceder a tus proyectos de Niklan.
-            </p>
-            <div className="mt-6 flex flex-col gap-2.5">
-              <Link
-                to="/login"
-                className="w-full min-h-[46px] bg-primary-fixed text-black rounded-xl font-label-caps uppercase text-xs font-bold inline-flex items-center justify-center gap-2 hover:bg-white transition-colors"
-              >
-                <span className="material-symbols-outlined text-base">login</span>
-                <span>Iniciar sesión</span>
-              </Link>
-              <Link
-                to="/juegos/meowl"
-                className="w-full min-h-[42px] bg-white/5 border border-white/10 text-zinc-300 hover:text-white rounded-xl font-label-caps uppercase text-xs inline-flex items-center justify-center transition-colors"
-              >
-                Volver a Meowl
-              </Link>
-            </div>
+          <h1 className="font-display text-2xl font-bold text-portal-text">Tu cuenta Niklan</h1>
+          <p className="text-sm text-portal-muted mt-2 leading-relaxed">
+            Inicia sesión para vincular tu WhatsApp con Meowl, consultar tu progreso y acceder a tus espacios de Niklan.
+          </p>
+          <div className="mt-6">
+            <Link
+              to="/login"
+              className="w-full min-h-[46px] bg-portal-accent text-portal-on-accent rounded-lg font-display text-sm font-bold inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-portal-accent"
+            >
+              <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                login
+              </span>
+              <span>Iniciar sesión</span>
+            </Link>
           </div>
-        ) : (
-          <div className="space-y-6">
-            {/* 1. CABECERA DE CUENTA NIKLAN */}
-            <header className="bg-surface-container-low border border-white/10 rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-              <div className="flex items-center gap-4 min-w-0">
-                {user.user_metadata?.avatar_url ? (
-                  <img
-                    src={user.user_metadata.avatar_url}
-                    alt={userDisplayName}
-                    className="w-14 h-14 rounded-full border border-primary-fixed/60 object-cover shrink-0"
-                  />
-                ) : (
-                  <div className="w-14 h-14 rounded-full bg-primary-fixed/15 border border-primary-fixed/30 flex items-center justify-center text-primary-fixed shrink-0">
-                    <span className="material-symbols-outlined text-3xl">person</span>
-                  </div>
-                )}
+        </div>
+      ) : (
+        <div className="flex flex-col gap-6">
+          {/* Cabecera limpia */}
+          <header className="flex flex-col gap-1">
+            <h1 className="font-display text-[28px] lg:text-[32px] font-bold leading-tight tracking-tight text-portal-text">
+              Mi Perfil
+            </h1>
+            <p className="text-xs sm:text-sm text-portal-muted">Cuenta unificada de Niklan</p>
+          </header>
 
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h1 className="text-lg sm:text-xl font-black text-white truncate">
-                      {userDisplayName}
-                    </h1>
-                    <span className="text-[10px] font-label-caps uppercase px-2 py-0.5 rounded-full bg-white/5 border border-white/10 text-zinc-300 shrink-0">
-                      {authProvider}
-                    </span>
-                  </div>
-                  <p className="text-xs sm:text-sm font-mono text-zinc-400 break-all mt-0.5">
-                    {user.email}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={handleLogout}
-                className="self-start sm:self-center min-h-[40px] px-4 py-2 rounded-xl bg-white/5 border border-white/10 text-zinc-300 hover:border-error/50 hover:text-error text-xs font-label-caps uppercase inline-flex items-center gap-1.5 transition-colors shrink-0"
-              >
-                <span className="material-symbols-outlined text-base">logout</span>
-                <span>Cerrar sesión</span>
-              </button>
-            </header>
-
-            {/* 2. GRID PRINCIPAL: VINCULACIÓN + ECOSISTEMA */}
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-              {/* Bloque Vinculación WhatsApp (Meowl) */}
-              {session?.access_token && (
-                <VincularWhatsAppCard
-                  key={user.id}
-                  accessToken={session.access_token}
-                  userEmail={user.email || ''}
-                  onUnauthorized={handleUnauthorized}
+          {/* Fila superior: Tarjeta de Identidad (SIN Cerrar Sesión) + Tarjeta WhatsApp · Meowl */}
+          <section
+            aria-label="Identidad y vínculo de WhatsApp"
+            className="grid grid-cols-1 md:grid-cols-2 gap-4 lg:gap-5 items-stretch"
+          >
+            {/* Columna izquierda: Identidad */}
+            <article className="bg-portal-surface border border-portal-border rounded-2xl p-5 sm:p-6 h-full flex items-center gap-4">
+              {user.user_metadata?.avatar_url ? (
+                <img
+                  src={user.user_metadata.avatar_url}
+                  alt={userDisplayName}
+                  className="w-14 h-14 rounded-full border border-portal-border object-cover shrink-0"
                 />
+              ) : (
+                <div className="w-14 h-14 rounded-full bg-portal-inner border border-portal-inner-border flex items-center justify-center text-portal-accent shrink-0">
+                  <span className="material-symbols-outlined text-[28px]" aria-hidden="true">
+                    person
+                  </span>
+                </div>
               )}
 
-              {/* Bloque Extensible: Proyectos Niklan */}
-              <section className="bg-surface-container-low border border-white/10 rounded-2xl p-5 sm:p-6 space-y-4">
-                <div className="flex items-center justify-between gap-2 pb-4 border-b border-white/10">
-                  <div className="flex items-center gap-2.5">
-                    <span className="material-symbols-outlined text-primary-fixed">hub</span>
-                    <h2 className="text-base sm:text-lg font-bold text-white">
-                      Tus espacios en Niklan
-                    </h2>
-                  </div>
+              <div className="flex flex-col gap-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="font-display text-lg sm:text-xl font-bold text-portal-text truncate">
+                    {userDisplayName}
+                  </h2>
+                  <span className="inline-flex items-center px-2 py-0.5 rounded bg-portal-inner border border-portal-inner-border font-portal-mono text-[11px] text-portal-accent uppercase tracking-wider shrink-0">
+                    {authProvider}
+                  </span>
                 </div>
+                <p className="font-portal-mono text-xs sm:text-[13px] text-portal-muted break-all">
+                  {user.email}
+                </p>
+              </div>
+            </article>
 
-                <div className="space-y-3">
-                  <Link
-                    to="/help"
-                    className="p-4 rounded-xl bg-surface-container-lowest border border-white/5 hover:border-primary-fixed/40 flex items-center justify-between gap-3 transition-all group"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-lg bg-primary-fixed/10 text-primary-fixed flex items-center justify-center shrink-0">
-                        <span className="material-symbols-outlined text-xl">terminal</span>
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-sm font-bold text-white group-hover:text-primary-fixed transition-colors">
-                          Comandos de Meowl
-                        </div>
-                        <div className="text-xs text-zinc-400 truncate">
-                          Guía rápida con buscador y copia al instante
-                        </div>
-                      </div>
-                    </div>
-                    <span className="material-symbols-outlined text-zinc-500 group-hover:text-primary-fixed group-hover:translate-x-0.5 transition-all shrink-0">
-                      chevron_right
-                    </span>
-                  </Link>
+            {/* Columna derecha: Vinculación WhatsApp · Meowl */}
+            {session?.access_token && (
+              <VincularWhatsAppCard
+                key={user.id}
+                accessToken={session.access_token}
+                userEmail={user.email || ''}
+                onUnauthorized={handleUnauthorized}
+              />
+            )}
+          </section>
 
-                  <Link
-                    to="/profile"
-                    className="p-4 rounded-xl bg-surface-container-lowest border border-white/5 hover:border-primary-fixed/40 flex items-center justify-between gap-3 transition-all group"
-                  >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-lg bg-emerald-500/10 text-emerald-400 flex items-center justify-center shrink-0">
-                        <span className="material-symbols-outlined text-xl">memory</span>
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-sm font-bold text-white group-hover:text-emerald-300 transition-colors">
-                          Niklan Arts · Adquisiciones
-                        </div>
-                        <div className="text-xs text-zinc-400 truncate">
-                          Descargas y activos vinculados a tu cuenta
-                        </div>
-                      </div>
-                    </div>
-                    <span className="material-symbols-outlined text-zinc-500 group-hover:text-emerald-300 group-hover:translate-x-0.5 transition-all shrink-0">
-                      chevron_right
-                    </span>
-                  </Link>
-
-                  <div className="p-4 rounded-xl bg-surface-container-lowest/60 border border-dashed border-white/10 flex items-center justify-between gap-3 opacity-75">
-                    <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-lg bg-white/5 text-zinc-400 flex items-center justify-center shrink-0">
-                        <span className="material-symbols-outlined text-xl">sports_esports</span>
-                      </div>
-                      <div className="min-w-0">
-                        <div className="text-sm font-bold text-zinc-200">Meowl 2D & Web Apps</div>
-                        <div className="text-xs text-zinc-500 truncate">
-                          Próximos proyectos sincronizados con tu cuenta
-                        </div>
-                      </div>
-                    </div>
-                    <span className="text-[10px] font-label-caps uppercase text-zinc-500 bg-white/5 px-2 py-1 rounded shrink-0">
-                      Pronto
-                    </span>
-                  </div>
-                </div>
-              </section>
+          {/* Sección modular: Tu progreso en Meowl (2x2 móvil / 4 cols PC, sin datos falsos) */}
+          <section aria-labelledby="progress-heading" className="flex flex-col gap-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2
+                id="progress-heading"
+                className="font-display text-base font-bold text-portal-text"
+              >
+                Tu progreso en Meowl
+              </h2>
+              <span className="font-portal-mono text-[11px] text-portal-muted bg-portal-inner border border-portal-inner-border px-2.5 py-0.5 rounded-full">
+                Próximamente · Sincronización en vivo
+              </span>
             </div>
 
-            {/* 3. SECCIÓN MODULAR: TU PROGRESO EN MEOWL */}
-            <section className="bg-surface-container-low border border-white/10 rounded-2xl p-5 sm:p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-white/10 mb-5">
-                <div className="flex items-center gap-2.5">
-                  <span className="material-symbols-outlined text-primary-fixed">insights</span>
-                  <h2 className="text-base sm:text-lg font-bold text-white">
-                    Tu progreso en Meowl
-                  </h2>
-                </div>
-                <span className="text-[10px] font-label-caps uppercase px-2.5 py-1 rounded-full bg-white/5 border border-white/10 text-zinc-400">
-                  Próximamente · Sincronización en vivo
-                </span>
-              </div>
-
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                {MEOWL_PROGRESS_SLOTS.map((slot) => (
-                  <div
-                    key={slot.id}
-                    className="p-4 rounded-xl bg-surface-container-lowest border border-white/5 flex flex-col justify-between gap-3 min-w-0"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-label-caps uppercase text-zinc-400 truncate">
-                        {slot.label}
-                      </span>
-                      <span className={`material-symbols-outlined text-lg shrink-0 ${slot.accent}`}>
-                        {slot.icon}
-                      </span>
-                    </div>
-                    <div>
-                      <div className="text-xl sm:text-2xl font-black font-mono text-zinc-200">
-                        {slot.value}
-                      </div>
-                      <div className="text-[11px] text-zinc-500 mt-0.5 truncate">{slot.caption}</div>
-                    </div>
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 items-stretch">
+              {MEOWL_PROGRESS_SLOTS.map((slot) => (
+                <article
+                  key={slot.id}
+                  className="bg-portal-surface border border-portal-border rounded-2xl p-4 sm:p-5 h-full flex flex-col justify-between gap-4 min-w-0"
+                >
+                  <header className="flex items-center justify-between gap-2">
+                    <span className="text-xs text-portal-muted truncate">{slot.label}</span>
+                    <span
+                      className="material-symbols-outlined text-[19px] text-portal-accent shrink-0"
+                      aria-hidden="true"
+                    >
+                      {slot.icon}
+                    </span>
+                  </header>
+                  <div>
+                    <p className="font-display text-xl font-bold text-portal-text tabular-nums">
+                      {slot.value}
+                    </p>
+                    <p className="text-[11px] text-portal-muted mt-0.5 truncate">{slot.caption}</p>
                   </div>
-                ))}
-              </div>
-            </section>
-          </div>
-        )}
-      </div>
+                </article>
+              ))}
+            </div>
+          </section>
+
+          {/* Sección: Espacios en Niklan (solo rutas reales o tarjetas informativas Próximamente) */}
+          <section aria-labelledby="spaces-heading" className="flex flex-col gap-3.5">
+            <h2 id="spaces-heading" className="font-display text-base font-bold text-portal-text">
+              Espacios en Niklan
+            </h2>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 sm:gap-4 items-stretch">
+              {/* Ruta real activa: /profile */}
+              <Link
+                to="/profile"
+                className="bg-portal-surface border border-portal-border hover:border-portal-accent rounded-2xl p-4 sm:p-5 h-full flex items-center justify-between gap-3 transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-portal-accent"
+              >
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-portal-inner border border-portal-inner-border text-portal-accent flex items-center justify-center shrink-0">
+                    <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                      palette
+                    </span>
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-display text-sm sm:text-base font-bold text-portal-text group-hover:text-portal-accent transition-colors truncate">
+                      Niklan Arts · Adquisiciones
+                    </h3>
+                    <p className="text-xs text-portal-muted truncate mt-0.5">
+                      Descargas y activos vinculados a tu cuenta
+                    </p>
+                  </div>
+                </div>
+                <span
+                  className="material-symbols-outlined text-portal-muted group-hover:text-portal-accent group-hover:translate-x-0.5 transition-all shrink-0"
+                  aria-hidden="true"
+                >
+                  chevron_right
+                </span>
+              </Link>
+
+              {/* Tarjeta informativa no interactiva: Catálogos del Mundo */}
+              <article className="bg-portal-surface/70 border border-dashed border-portal-border rounded-2xl p-4 sm:p-5 h-full flex items-center justify-between gap-3">
+                <div className="flex items-center gap-3.5 min-w-0">
+                  <div className="w-10 h-10 rounded-xl bg-portal-inner border border-portal-inner-border text-portal-muted flex items-center justify-center shrink-0">
+                    <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                      public
+                    </span>
+                  </div>
+                  <div className="min-w-0">
+                    <h3 className="font-display text-sm sm:text-base font-bold text-portal-text/80 truncate">
+                      Catálogos del Mundo
+                    </h3>
+                    <p className="text-xs text-portal-muted truncate mt-0.5">
+                      Naciones, tiendas y propiedades del ecosistema
+                    </p>
+                  </div>
+                </div>
+                <span className="font-portal-mono text-[10px] uppercase tracking-wider text-portal-muted bg-portal-inner border border-portal-inner-border px-2.5 py-1 rounded-full shrink-0">
+                  Próximamente
+                </span>
+              </article>
+            </div>
+          </section>
+        </div>
+      )}
     </div>
   );
 };

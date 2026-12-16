@@ -1,6 +1,5 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { MEOWL_CATEGORIES, MEOWL_COMMANDS } from '../data/meowlCommands';
-import MeowlSubnav from '../components/MeowlSubnav';
 
 const copyToClipboard = async (text) => {
   if (navigator.clipboard && window.isSecureContext) {
@@ -32,7 +31,7 @@ const copyToClipboard = async (text) => {
 
 /**
  * Tarjeta compacta de comando: muestra nombre, descripción concisa (2 líneas),
- * botón rápido de copiar y abre detalle al tocar la tarjeta.
+ * botón rápido de copiar y abre el modal de detalle al tocar la tarjeta.
  */
 const CommandCard = ({ cmd, isCopied, onCopy, onSelect, className = '' }) => {
   return (
@@ -46,16 +45,16 @@ const CommandCard = ({ cmd, isCopied, onCopy, onSelect, className = '' }) => {
           onSelect(cmd);
         }
       }}
-      className={`bg-surface-container-low border border-white/10 hover:border-primary-fixed/45 rounded-xl p-4 flex flex-col justify-between gap-3 cursor-pointer transition-all group min-w-0 select-none ${className}`}
+      className={`bg-portal-surface border border-portal-border hover:border-portal-accent rounded-2xl p-4 flex flex-col justify-between gap-3.5 cursor-pointer transition-colors group min-w-0 select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-portal-accent ${className}`}
     >
       <div className="space-y-2 min-w-0">
         <div className="flex items-start justify-between gap-2">
           <div className="min-w-0">
-            <code className="text-sm sm:text-base font-mono font-bold text-primary-fixed block truncate">
+            <code className="text-sm sm:text-[15px] font-portal-mono font-bold text-portal-accent block truncate">
               {cmd.command}
             </code>
             {cmd.badge && (
-              <span className="inline-block mt-1 text-[10px] font-label-caps uppercase text-tertiary-container bg-tertiary-container/10 border border-tertiary-container/25 px-1.5 py-0.5 rounded">
+              <span className="inline-block mt-1 font-portal-mono text-[10px] uppercase tracking-wider text-portal-success bg-portal-success-bg border border-portal-success-border px-2 py-0.5 rounded-full">
                 {cmd.badge}
               </span>
             )}
@@ -69,26 +68,29 @@ const CommandCard = ({ cmd, isCopied, onCopy, onSelect, className = '' }) => {
             }}
             aria-label={`Copiar ${cmd.command}`}
             title={isCopied ? '¡Copiado!' : `Copiar ${cmd.command}`}
-            className={`w-9 h-9 rounded-lg border inline-flex items-center justify-center shrink-0 transition-all ${
+            className={`w-8 h-8 rounded-lg border inline-flex items-center justify-center shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-portal-accent ${
               isCopied
-                ? 'bg-emerald-500 text-black border-emerald-400'
-                : 'bg-white/5 text-zinc-300 border-white/10 hover:bg-primary-fixed hover:text-black hover:border-primary-fixed'
+                ? 'bg-portal-success-bg text-portal-success border-portal-success-border'
+                : 'bg-portal-inner text-portal-muted border-portal-inner-border hover:text-portal-accent hover:border-portal-accent'
             }`}
           >
-            <span className="material-symbols-outlined text-base">
+            <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
               {isCopied ? 'check' : 'content_copy'}
             </span>
           </button>
         </div>
 
-        <p className="text-xs sm:text-sm text-on-surface-variant leading-relaxed line-clamp-2 break-words">
+        <p className="text-xs sm:text-[13px] text-portal-muted leading-relaxed line-clamp-2 break-words">
           {cmd.description}
         </p>
       </div>
 
-      <div className="pt-2 border-t border-white/5 flex items-center justify-between text-[11px] text-zinc-500 group-hover:text-primary-fixed transition-colors">
-        <span className="font-label-caps uppercase">Ver ejemplo</span>
-        <span className="material-symbols-outlined text-sm group-hover:translate-x-0.5 transition-transform">
+      <div className="pt-2 border-t border-portal-border/70 flex items-center justify-between text-xs text-portal-accent">
+        <span className="font-medium group-hover:underline">Ver ejemplo</span>
+        <span
+          className="material-symbols-outlined text-[16px] group-hover:translate-x-0.5 transition-transform"
+          aria-hidden="true"
+        >
           chevron_right
         </span>
       </div>
@@ -111,20 +113,23 @@ const CategoryCarousel = ({ section, copiedKey, onCopy, onSelect }) => {
   };
 
   return (
-    <section className="space-y-3">
+    <section aria-labelledby={`cat-${section.id}`} className="flex flex-col gap-3 min-w-0">
       <div className="flex items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-8 h-8 rounded-lg bg-primary-fixed/10 border border-primary-fixed/25 text-primary-fixed flex items-center justify-center shrink-0">
-            <span className="material-symbols-outlined text-lg">{section.icon}</span>
+          <div className="w-8 h-8 rounded-lg bg-portal-inner border border-portal-inner-border text-portal-accent flex items-center justify-center shrink-0">
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              {section.icon}
+            </span>
           </div>
-          <div className="min-w-0">
-            <h2 className="text-base sm:text-lg font-bold text-white flex items-center gap-2">
-              <span className="truncate">{section.label}</span>
-              <span className="text-[11px] font-mono text-zinc-400 bg-white/5 px-2 py-0.5 rounded-full border border-white/5 shrink-0">
-                {section.commands.length}
-              </span>
-            </h2>
-          </div>
+          <h2
+            id={`cat-${section.id}`}
+            className="font-display text-base sm:text-lg font-bold text-portal-text flex items-center gap-2 min-w-0"
+          >
+            <span className="truncate">{section.label}</span>
+            <span className="font-portal-mono text-[11px] font-normal text-portal-muted tabular-nums shrink-0">
+              {section.commands.length} cmds
+            </span>
+          </h2>
         </div>
 
         {/* Flechas de desplazamiento en escritorio */}
@@ -133,24 +138,28 @@ const CategoryCarousel = ({ section, copiedKey, onCopy, onSelect }) => {
             type="button"
             onClick={() => scrollTrack(-1)}
             aria-label={`Desplazar ${section.label} a la izquierda`}
-            className="w-8 h-8 rounded-lg bg-surface-container-low border border-white/10 text-zinc-300 hover:border-primary-fixed hover:text-primary-fixed inline-flex items-center justify-center transition-colors"
+            className="w-8 h-8 rounded-full bg-portal-surface border border-portal-border text-portal-muted hover:border-portal-accent hover:text-portal-accent inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-portal-accent"
           >
-            <span className="material-symbols-outlined text-lg">chevron_left</span>
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              chevron_left
+            </span>
           </button>
           <button
             type="button"
             onClick={() => scrollTrack(1)}
             aria-label={`Desplazar ${section.label} a la derecha`}
-            className="w-8 h-8 rounded-lg bg-surface-container-low border border-white/10 text-zinc-300 hover:border-primary-fixed hover:text-primary-fixed inline-flex items-center justify-center transition-colors"
+            className="w-8 h-8 rounded-full bg-portal-surface border border-portal-border text-portal-muted hover:border-portal-accent hover:text-portal-accent inline-flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-portal-accent"
           >
-            <span className="material-symbols-outlined text-lg">chevron_right</span>
+            <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+              chevron_right
+            </span>
           </button>
         </div>
       </div>
 
       <div
         ref={trackRef}
-        className="flex gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar pb-2 -mx-4 px-4 md:mx-0 md:px-0"
+        className="flex gap-3 sm:gap-4 overflow-x-auto snap-x snap-mandatory scroll-smooth no-scrollbar pb-1 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0"
       >
         {section.commands.map((cmd) => (
           <CommandCard
@@ -159,7 +168,7 @@ const CategoryCarousel = ({ section, copiedKey, onCopy, onSelect }) => {
             isCopied={copiedKey === cmd.id}
             onCopy={onCopy}
             onSelect={onSelect}
-            className="snap-start shrink-0 w-[252px] sm:w-[276px]"
+            className="snap-start shrink-0 w-[256px] sm:w-[280px]"
           />
         ))}
       </div>
@@ -180,16 +189,24 @@ const Help = () => {
     };
   }, []);
 
-  // Cierre del modal de detalle con tecla Escape
+  // Cierre del modal con Escape y bloqueo de scroll mientras está abierto
   useEffect(() => {
     if (!selectedCommand) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
     const handleKeyDown = (event) => {
       if (event.key === 'Escape') {
         setSelectedCommand(null);
       }
     };
+
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
   }, [selectedCommand]);
 
   const categoryMap = useMemo(() => {
@@ -198,19 +215,6 @@ const Help = () => {
       map[cat.id] = cat;
     });
     return map;
-  }, []);
-
-  const countsByCategory = useMemo(() => {
-    const counts = { all: MEOWL_COMMANDS.length };
-    MEOWL_CATEGORIES.forEach((cat) => {
-      counts[cat.id] = 0;
-    });
-    MEOWL_COMMANDS.forEach((cmd) => {
-      if (counts[cmd.category] !== undefined) {
-        counts[cmd.category] += 1;
-      }
-    });
-    return counts;
   }, []);
 
   const query = searchTerm.trim().toLowerCase();
@@ -256,70 +260,69 @@ const Help = () => {
   };
 
   return (
-    <div className="min-h-screen bg-surface-dim pt-24 md:pt-28 px-4 md:px-8 pb-20 bg-grid overflow-x-hidden">
-      <div className="max-w-[1280px] mx-auto">
-        <MeowlSubnav />
-
-        {/* Encabezado compacto */}
-        <header className="mb-6">
-          <div className="flex flex-wrap items-end justify-between gap-3">
-            <div>
-              <h1 className="font-h1 text-h1 text-white tracking-tight">Comandos de Meowl</h1>
-              <p className="text-on-surface-variant text-xs sm:text-sm mt-1.5">
-                Desliza cada categoría, toca cualquier comando para ver su ejemplo o cópialo en un toque.
-              </p>
-            </div>
-            <span className="text-xs font-mono text-zinc-400 bg-surface-container-low border border-white/10 px-3 py-1 rounded-full shrink-0">
+    <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8 overflow-x-hidden">
+      <div className="flex flex-col gap-6">
+        {/* Cabecera + Buscador */}
+        <header className="flex flex-col gap-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <h1 className="font-display text-[26px] lg:text-[32px] font-bold leading-tight tracking-tight text-portal-text">
+              Comandos de Meowl
+            </h1>
+            <span
+              role="status"
+              className="inline-flex items-center px-2.5 py-1 rounded bg-portal-inner border border-portal-inner-border font-portal-mono text-[11px] text-portal-accent tabular-nums shrink-0"
+            >
               {MEOWL_COMMANDS.length} comandos
             </span>
           </div>
-        </header>
 
-        {/* Barra superior de búsqueda + chips de categoría */}
-        <section className="mb-8 space-y-3">
           <div className="relative w-full">
-            <span className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-zinc-400 text-xl pointer-events-none">
+            <label htmlFor="meowl-command-search" className="sr-only">
+              Buscar comandos de Meowl
+            </label>
+            <span
+              className="material-symbols-outlined absolute left-3.5 top-1/2 -translate-y-1/2 text-portal-muted text-[20px] pointer-events-none"
+              aria-hidden="true"
+            >
               search
             </span>
             <input
+              id="meowl-command-search"
               type="search"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Buscar comando, alias o tema (ej. /vincular, mochila, casino)..."
-              aria-label="Buscar comandos de Meowl"
-              className="w-full min-h-[46px] bg-surface-container-low border border-white/15 rounded-xl pl-11 pr-11 py-2.5 text-sm text-white placeholder-zinc-500 focus:outline-none focus:border-primary-fixed transition-colors"
+              placeholder="Buscar comando, alias o función (ej. /vincular, mochila, casino)..."
+              className="w-full min-h-[44px] bg-portal-inner border border-portal-inner-border rounded-xl pl-11 pr-10 py-2.5 text-sm text-portal-text placeholder:text-portal-muted focus:outline-none focus:border-portal-accent focus:ring-1 focus:ring-portal-accent transition-colors"
             />
             {searchTerm && (
               <button
                 type="button"
                 onClick={() => setSearchTerm('')}
                 aria-label="Limpiar búsqueda"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-zinc-400 hover:text-white hover:bg-white/10 flex items-center justify-center transition-colors"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-lg text-portal-muted hover:text-portal-text hover:bg-portal-surface flex items-center justify-center transition-colors"
               >
-                <span className="material-symbols-outlined text-base">close</span>
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  close
+                </span>
               </button>
             )}
           </div>
+        </header>
 
-          {/* Chips rápidos de categoría */}
-          <div className="flex gap-2 overflow-x-auto md:flex-wrap pb-1 -mx-4 px-4 md:mx-0 md:px-0 no-scrollbar">
+        {/* Chips de categoría */}
+        <section aria-label="Categorías de comandos" className="flex flex-col gap-3 min-w-0">
+          <div className="flex items-center gap-2 overflow-x-auto lg:flex-wrap pb-1 -mx-4 px-4 sm:-mx-6 sm:px-6 lg:mx-0 lg:px-0 no-scrollbar">
             <button
               type="button"
+              aria-pressed={selectedCategory === 'all'}
               onClick={() => setSelectedCategory('all')}
-              className={`shrink-0 min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-label-caps uppercase inline-flex items-center gap-1.5 border transition-all ${
+              className={`shrink-0 whitespace-nowrap min-h-[34px] px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-portal-accent ${
                 selectedCategory === 'all'
-                  ? 'bg-primary-fixed text-black border-primary-fixed font-bold'
-                  : 'bg-surface-container-low text-zinc-300 border-white/10 hover:border-white/25 hover:text-white'
+                  ? 'bg-portal-accent text-portal-on-accent border-portal-accent font-bold'
+                  : 'bg-portal-surface text-portal-muted border-portal-border hover:text-portal-text hover:border-portal-accent'
               }`}
             >
-              <span>Todas</span>
-              <span
-                className={`text-[10px] font-mono px-1.5 py-0.5 rounded ${
-                  selectedCategory === 'all' ? 'bg-black/15 text-black' : 'bg-white/5 text-zinc-400'
-                }`}
-              >
-                {countsByCategory.all}
-              </span>
+              Todas
             </button>
 
             {MEOWL_CATEGORIES.map((cat) => {
@@ -328,36 +331,39 @@ const Help = () => {
                 <button
                   key={cat.id}
                   type="button"
+                  aria-pressed={isSelected}
                   onClick={() => setSelectedCategory(cat.id)}
-                  className={`shrink-0 min-h-[36px] px-3 py-1.5 rounded-lg text-xs font-label-caps uppercase inline-flex items-center gap-1.5 border transition-all ${
+                  className={`shrink-0 whitespace-nowrap min-h-[34px] px-3.5 py-1.5 rounded-full text-xs font-medium border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-portal-accent ${
                     isSelected
-                      ? 'bg-primary-fixed text-black border-primary-fixed font-bold'
-                      : 'bg-surface-container-low text-zinc-300 border-white/10 hover:border-white/25 hover:text-white'
+                      ? 'bg-portal-accent text-portal-on-accent border-portal-accent font-bold'
+                      : 'bg-portal-surface text-portal-muted border-portal-border hover:text-portal-text hover:border-portal-accent'
                   }`}
                 >
-                  <span className="material-symbols-outlined text-sm">{cat.icon}</span>
-                  <span>{cat.label}</span>
+                  {cat.label}
                 </button>
               );
             })}
           </div>
 
           {(isSearching || selectedCategory !== 'all') && (
-            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-zinc-400">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-portal-muted">
               <span>
-                <strong className="text-white">{filteredCommands.length}</strong>{' '}
+                <strong className="text-portal-text tabular-nums">{filteredCommands.length}</strong>{' '}
                 {filteredCommands.length === 1 ? 'resultado' : 'resultados'}
                 {selectedCategory !== 'all' && categoryMap[selectedCategory] && (
                   <>
                     {' '}
-                    en <strong className="text-primary-fixed">{categoryMap[selectedCategory].label}</strong>
+                    en{' '}
+                    <strong className="text-portal-accent">
+                      {categoryMap[selectedCategory].label}
+                    </strong>
                   </>
                 )}
               </span>
               <button
                 type="button"
                 onClick={resetFilters}
-                className="text-primary-fixed hover:underline font-label-caps uppercase text-[11px]"
+                className="font-portal-mono text-[11px] uppercase text-portal-accent hover:underline"
               >
                 Limpiar filtros
               </button>
@@ -365,20 +371,23 @@ const Help = () => {
           )}
         </section>
 
-        {/* RESULTADOS: Cuadrícula compacta con búsqueda activa | Carruseles estilo Netflix sin búsqueda */}
+        {/* Resultados: Cuadrícula con búsqueda activa | Carruseles horizontales sin búsqueda */}
         {filteredCommands.length === 0 ? (
-          <div className="bg-surface-container-low border border-white/10 rounded-2xl p-8 sm:p-10 text-center max-w-md mx-auto my-10">
-            <span className="material-symbols-outlined text-4xl text-zinc-500 mb-2">
+          <div className="bg-portal-surface border border-portal-border rounded-2xl p-8 text-center max-w-md mx-auto my-8">
+            <span
+              className="material-symbols-outlined text-[40px] text-portal-muted mb-2"
+              aria-hidden="true"
+            >
               search_off
             </span>
-            <h2 className="text-white text-base font-bold">Sin coincidencias</h2>
-            <p className="text-zinc-400 text-xs sm:text-sm mt-1.5">
+            <h2 className="font-display text-base font-bold text-portal-text">Sin coincidencias</h2>
+            <p className="text-xs sm:text-sm text-portal-muted mt-1.5">
               No encontramos comandos para &quot;{searchTerm}&quot;.
             </p>
             <button
               type="button"
               onClick={resetFilters}
-              className="mt-4 min-h-[40px] px-4 py-2 bg-primary-fixed/15 text-primary-fixed border border-primary-fixed/35 rounded-lg text-xs font-label-caps uppercase font-bold hover:bg-primary-fixed hover:text-black transition-all"
+              className="mt-4 min-h-[40px] px-4 py-2 rounded-lg bg-portal-accent text-portal-on-accent font-display text-xs font-bold hover:opacity-90 transition-opacity"
             >
               Ver todos los comandos
             </button>
@@ -396,7 +405,7 @@ const Help = () => {
             ))}
           </div>
         ) : (
-          <div className="space-y-8">
+          <div className="flex flex-col gap-7">
             {carouselSections.map((section) => (
               <CategoryCarousel
                 key={section.id}
@@ -410,74 +419,87 @@ const Help = () => {
         )}
       </div>
 
-      {/* MODAL LIGERO DE DETALLE DE COMANDO */}
+      {/* MODAL DE DETALLE: Bottom-sheet en móvil / Centrado en escritorio con backdrop-blur */}
       {selectedCommand && (
         <div
           role="dialog"
           aria-modal="true"
-          aria-label={`Detalle del comando ${selectedCommand.command}`}
+          aria-labelledby="modal-command-title"
           onClick={() => setSelectedCommand(null)}
-          className="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
+          className="fixed inset-0 z-50 bg-portal-bg/75 backdrop-blur-xl flex items-end sm:items-center justify-center p-0 sm:p-4"
         >
-          <div
+          <section
             onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-lg bg-zinc-950 border-t sm:border border-white/15 rounded-t-2xl sm:rounded-2xl p-5 sm:p-6 shadow-2xl space-y-4 fade-in max-h-[88vh] overflow-y-auto"
+            className="w-full sm:max-w-lg bg-portal-surface border-t sm:border border-portal-border rounded-t-3xl sm:rounded-2xl px-5 sm:px-6 pt-3 sm:pt-6 pb-6 shadow-2xl flex flex-col gap-4 fade-in max-h-[88vh] overflow-y-auto"
           >
-            {/* Cabecera del modal */}
-            <div className="flex items-start justify-between gap-3 pb-3 border-b border-white/10">
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2 mb-1">
+            {/* Indicador superior de bottom-sheet (solo móvil) */}
+            <div
+              className="sm:hidden w-10 h-1 rounded-full bg-portal-border mx-auto mb-1"
+              aria-hidden="true"
+            />
+
+            {/* Cabecera */}
+            <header className="flex items-start justify-between gap-3">
+              <div className="flex flex-col gap-2 min-w-0">
+                <h2
+                  id="modal-command-title"
+                  className="font-portal-mono text-xl sm:text-2xl font-bold text-portal-accent break-words"
+                >
+                  {selectedCommand.command}
+                </h2>
+                <div className="flex flex-wrap items-center gap-1.5">
                   {categoryMap[selectedCommand.category] && (
-                    <span className="text-[10px] font-label-caps uppercase text-zinc-400 bg-white/5 border border-white/10 px-2 py-0.5 rounded-full">
+                    <span className="inline-flex items-center px-2 py-0.5 rounded bg-portal-inner border border-portal-inner-border font-portal-mono text-[11px] text-portal-accent uppercase">
                       {categoryMap[selectedCommand.category].label}
                     </span>
                   )}
                   {selectedCommand.badge && (
-                    <span className="text-[10px] font-label-caps uppercase text-tertiary-container bg-tertiary-container/10 border border-tertiary-container/25 px-2 py-0.5 rounded-full">
+                    <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-portal-success-bg border border-portal-success-border font-portal-mono text-[11px] text-portal-success uppercase">
                       {selectedCommand.badge}
                     </span>
                   )}
                 </div>
-                <h2 className="font-mono text-xl sm:text-2xl font-black text-primary-fixed break-words">
-                  {selectedCommand.command}
-                </h2>
               </div>
 
               <button
                 type="button"
                 onClick={() => setSelectedCommand(null)}
-                aria-label="Cerrar detalle"
-                className="w-9 h-9 rounded-full bg-white/5 hover:bg-white/15 text-zinc-300 hover:text-white flex items-center justify-center shrink-0 transition-colors"
+                aria-label="Cerrar detalle de comando"
+                className="w-9 h-9 rounded-lg bg-portal-inner border border-portal-inner-border text-portal-text hover:border-portal-accent hover:text-portal-accent flex items-center justify-center shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-portal-accent"
               >
-                <span className="material-symbols-outlined text-lg">close</span>
+                <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                  close
+                </span>
               </button>
-            </div>
+            </header>
 
-            {/* Descripción completa */}
-            <p className="text-sm text-on-surface-variant leading-relaxed">
+            {/* Descripción */}
+            <p className="text-sm text-portal-muted leading-relaxed">
               {selectedCommand.description}
             </p>
 
-            {/* Sintaxis */}
-            <div className="bg-surface-container-lowest border border-white/10 rounded-xl px-3.5 py-2.5 overflow-x-auto">
-              <span className="text-[10px] font-label-caps uppercase text-zinc-500 block mb-1">
-                Sintaxis
+            {/* Caja de SINTAXIS */}
+            <div className="flex flex-col gap-1.5">
+              <span className="font-portal-mono text-[11px] uppercase tracking-wider text-portal-muted">
+                SINTAXIS
               </span>
-              <code className="text-xs sm:text-sm font-mono text-zinc-100 whitespace-pre-wrap break-words">
-                {selectedCommand.syntax}
-              </code>
+              <div className="bg-portal-inner border border-portal-inner-border rounded-xl px-3.5 py-2.5 overflow-x-auto">
+                <code className="font-portal-mono text-xs sm:text-[13px] text-portal-text whitespace-pre-wrap break-words">
+                  {selectedCommand.syntax}
+                </code>
+              </div>
             </div>
 
-            {/* Alias */}
+            {/* Alias (si existen) */}
             {selectedCommand.aliases && selectedCommand.aliases.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5">
-                <span className="text-[11px] font-label-caps uppercase text-zinc-500 mr-1">
-                  Alias:
+                <span className="font-portal-mono text-[11px] uppercase tracking-wider text-portal-muted mr-1">
+                  ALIAS:
                 </span>
                 {selectedCommand.aliases.map((alias) => (
                   <code
                     key={alias}
-                    className="text-xs font-mono bg-white/5 text-cyan-300 border border-white/10 px-2 py-0.5 rounded"
+                    className="font-portal-mono text-xs bg-portal-inner text-portal-accent border border-portal-inner-border px-2 py-0.5 rounded"
                   >
                     {alias}
                   </code>
@@ -485,18 +507,20 @@ const Help = () => {
               </div>
             )}
 
-            {/* Ejemplo */}
-            <div className="bg-black/60 border border-white/10 rounded-xl px-3.5 py-2.5 overflow-x-auto">
-              <span className="text-[10px] font-label-caps uppercase text-zinc-500 block mb-1">
-                Ejemplo de uso
+            {/* Caja de EJEMPLO DE USO */}
+            <div className="flex flex-col gap-1.5">
+              <span className="font-portal-mono text-[11px] uppercase tracking-wider text-portal-muted">
+                EJEMPLO DE USO
               </span>
-              <code className="text-xs sm:text-sm font-mono text-emerald-300 whitespace-pre-wrap break-words">
-                {selectedCommand.example}
-              </code>
+              <div className="bg-portal-inner border border-portal-inner-border rounded-xl px-3.5 py-2.5 overflow-x-auto">
+                <code className="font-portal-mono text-xs sm:text-[13px] text-portal-accent whitespace-pre-wrap break-words">
+                  {selectedCommand.example}
+                </code>
+              </div>
             </div>
 
             {/* Botones de copia rápida */}
-            <div className="flex flex-col sm:flex-row gap-2.5 pt-2">
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
               <button
                 type="button"
                 onClick={() =>
@@ -505,13 +529,13 @@ const Help = () => {
                     selectedCommand.copyText || selectedCommand.command
                   )
                 }
-                className={`flex-1 min-h-[44px] px-4 py-2.5 rounded-xl font-label-caps uppercase text-xs font-bold inline-flex items-center justify-center gap-2 border transition-all ${
+                className={`flex-1 min-h-[44px] px-4 py-2.5 rounded-lg text-xs font-bold uppercase tracking-wide inline-flex items-center justify-center gap-2 border transition-all ${
                   copiedKey === `modal-cmd-${selectedCommand.id}`
-                    ? 'bg-emerald-500 text-black border-emerald-400'
-                    : 'bg-primary-fixed text-black border-primary-fixed hover:bg-white'
+                    ? 'bg-portal-success text-portal-on-accent border-portal-success'
+                    : 'bg-portal-accent text-portal-on-accent border-portal-accent hover:opacity-90'
                 }`}
               >
-                <span className="material-symbols-outlined text-base">
+                <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
                   {copiedKey === `modal-cmd-${selectedCommand.id}` ? 'check' : 'content_copy'}
                 </span>
                 <span>
@@ -528,14 +552,14 @@ const Help = () => {
                     onClick={() =>
                       handleCopy(`modal-ex-${selectedCommand.id}`, selectedCommand.example)
                     }
-                    className={`flex-1 min-h-[44px] px-4 py-2.5 rounded-xl font-label-caps uppercase text-xs font-bold inline-flex items-center justify-center gap-2 border transition-all ${
+                    className={`flex-1 min-h-[44px] px-4 py-2.5 rounded-lg text-xs font-bold uppercase tracking-wide inline-flex items-center justify-center gap-2 border transition-colors ${
                       copiedKey === `modal-ex-${selectedCommand.id}`
-                        ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400'
-                        : 'bg-white/5 text-white border-white/15 hover:border-primary-fixed hover:text-primary-fixed'
+                        ? 'bg-portal-success-bg text-portal-success border-portal-success-border'
+                        : 'bg-portal-inner text-portal-text border-portal-inner-border hover:border-portal-accent hover:text-portal-accent'
                     }`}
                   >
-                    <span className="material-symbols-outlined text-base">
-                      {copiedKey === `modal-ex-${selectedCommand.id}` ? 'check' : 'content_copy'}
+                    <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                      {copiedKey === `modal-ex-${selectedCommand.id}` ? 'check' : 'terminal'}
                     </span>
                     <span>
                       {copiedKey === `modal-ex-${selectedCommand.id}`
@@ -545,7 +569,7 @@ const Help = () => {
                   </button>
                 )}
             </div>
-          </div>
+          </section>
         </div>
       )}
     </div>

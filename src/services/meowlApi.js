@@ -15,7 +15,7 @@ export class MeowlApiError extends Error {
   }
 }
 
-const requestMeowlApi = async (path, { method = 'GET', accessToken } = {}) => {
+const requestMeowlApi = async (path, { method = 'GET', accessToken, body } = {}) => {
   if (!accessToken) {
     throw new MeowlApiError('Tu sesión expiró. Inicia sesión nuevamente.', {
       status: 401,
@@ -23,14 +23,21 @@ const requestMeowlApi = async (path, { method = 'GET', accessToken } = {}) => {
     });
   }
 
+  const headers = {
+    Authorization: `Bearer ${accessToken}`,
+    Accept: 'application/json',
+  };
+
+  if (body !== undefined) {
+    headers['Content-Type'] = 'application/json';
+  }
+
   let response;
   try {
     response = await fetch(`${API_BASE_URL}${path}`, {
       method,
-      headers: {
-        Authorization: `Bearer ${accessToken}`,
-        Accept: 'application/json',
-      },
+      headers,
+      body: body !== undefined ? JSON.stringify(body) : undefined,
     });
   } catch {
     throw new MeowlApiError('Servidor de Meowl fuera de línea por el momento.', {
@@ -58,6 +65,15 @@ const requestMeowlApi = async (path, { method = 'GET', accessToken } = {}) => {
     throw new MeowlApiError(
       data?.error || data?.mensaje || 'Tu sesión expiró. Inicia sesión nuevamente.',
       { status: 401, code: 'UNAUTHORIZED', data }
+    );
+  }
+
+  if (response.status === 409) {
+    throw new MeowlApiError(
+      data?.error ||
+        data?.mensaje ||
+        'No se pudo completar la operación por un conflicto en el estado de la cuenta.',
+      { status: 409, code: 'CONFLICT', data }
     );
   }
 
@@ -90,3 +106,23 @@ export const generarCodigoVinculacion = (accessToken) =>
 
 export const getMeowlPerfil = (accessToken) =>
   requestMeowlApi('/api/meowl/perfil', { method: 'GET', accessToken });
+
+export const guardarPasswordSeguridad = (accessToken, password) =>
+  requestMeowlApi('/api/meowl/seguridad/password', {
+    method: 'POST',
+    accessToken,
+    body: { password },
+  });
+
+export const generarCodigoRelevo = (accessToken) =>
+  requestMeowlApi('/api/meowl/vincular/relevo', {
+    method: 'POST',
+    accessToken,
+  });
+
+export const recuperarCuenta = (accessToken, { identificador, password }) =>
+  requestMeowlApi('/api/meowl/recuperar', {
+    method: 'POST',
+    accessToken,
+    body: { identificador, password },
+  });

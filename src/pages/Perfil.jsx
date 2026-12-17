@@ -4,6 +4,7 @@ import { useAuth } from '../context/authContext';
 import { getMeowlPerfil, MeowlApiError } from '../services/meowlApi';
 import VincularWhatsAppCard from '../components/VincularWhatsAppCard';
 import MeowlPerfilDashboard from '../components/MeowlPerfilDashboard';
+import SeguridadCuentaCard from '../components/SeguridadCuentaCard';
 
 const Perfil = () => {
   const navigate = useNavigate();
@@ -11,6 +12,12 @@ const Perfil = () => {
   const accessToken = session?.access_token ?? null;
 
   const [reloadTick, setReloadTick] = useState(0);
+  const [waLinkOverride, setWaLinkOverride] = useState({ token: null, vinculado: false });
+  const [recoveryBanner, setRecoveryBanner] = useState({
+    token: null,
+    requiresNewPassword: false,
+    notice: '',
+  });
   const [perfilState, setPerfilState] = useState({
     token: null,
     tick: -1,
@@ -27,6 +34,33 @@ const Perfil = () => {
   const handleRefreshPerfil = useCallback(() => {
     setReloadTick((prev) => prev + 1);
   }, []);
+
+  const handleWaStatusChange = useCallback(
+    (vinculado) => {
+      setWaLinkOverride({ token: accessToken, vinculado: Boolean(vinculado) });
+    },
+    [accessToken]
+  );
+
+  const handleLinked = useCallback(
+    (info) => {
+      setWaLinkOverride({ token: accessToken, vinculado: true });
+      if (info?.requiereNuevaPassword || info?.mensaje) {
+        setRecoveryBanner({
+          token: accessToken,
+          requiresNewPassword: Boolean(info?.requiereNuevaPassword),
+          notice: info?.mensaje || '',
+        });
+      }
+      setReloadTick((prev) => prev + 1);
+    },
+    [accessToken]
+  );
+
+  const handlePasswordSaved = useCallback(() => {
+    setRecoveryBanner({ token: accessToken, requiresNewPassword: false, notice: '' });
+    setReloadTick((prev) => prev + 1);
+  }, [accessToken]);
 
   useEffect(() => {
     if (!accessToken) return;
@@ -100,6 +134,22 @@ const Perfil = () => {
   const effectivePerfilOffline = perfilState.token === accessToken ? perfilState.isOffline : false;
   const effectivePerfilError = perfilState.token === accessToken ? perfilState.error : '';
 
+  const cuentaInfo =
+    effectivePerfilData?.cuenta || effectivePerfilData?.perfil?.cuenta || null;
+  const effectiveWaLinked =
+    waLinkOverride.token === accessToken ? waLinkOverride.vinculado : false;
+  const isVinculado = Boolean(effectivePerfilData?.vinculado || effectiveWaLinked);
+  const effectiveRequiresNewPassword =
+    recoveryBanner.token === accessToken ? recoveryBanner.requiresNewPassword : false;
+  const effectiveRecoveryNotice =
+    recoveryBanner.token === accessToken ? recoveryBanner.notice : '';
+  const tienePasswordRecuperacion = Boolean(
+    cuentaInfo?.tiene_password_recuperacion ??
+      effectivePerfilData?.tiene_password_recuperacion
+  );
+  const recoveryUpdatedAt =
+    cuentaInfo?.recovery_updated_at ?? effectivePerfilData?.recovery_updated_at ?? null;
+
   return (
     <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
       {authLoading ? (
@@ -141,6 +191,38 @@ const Perfil = () => {
             <p className="text-xs sm:text-sm text-portal-muted">Cuenta unificada de Niklan</p>
           </header>
 
+          {/* Aviso de recuperación exitosa si aplica */}
+          {effectiveRecoveryNotice && (
+            <div
+              role="status"
+              className="p-3.5 rounded-2xl bg-portal-success-bg border border-portal-success-border text-portal-success text-xs sm:text-sm flex items-start justify-between gap-3 fade-in"
+            >
+              <div className="flex items-start gap-2.5 min-w-0">
+                <span className="material-symbols-outlined text-[18px] shrink-0 mt-0.5" aria-hidden="true">
+                  verified
+                </span>
+                <span className="leading-relaxed">
+                  {effectiveRecoveryNotice}
+                  {effectiveRequiresNewPassword
+                    ? ' Te recomendamos configurar ahora tu nueva contraseña de respaldo de 8+ caracteres en la tarjeta de Seguridad de Cuenta.'
+                    : ''}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  setRecoveryBanner((prev) => ({ ...prev, notice: '' }))
+                }
+                aria-label="Cerrar aviso"
+                className="text-portal-success/80 hover:text-portal-success p-0.5 rounded shrink-0"
+              >
+                <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                  close
+                </span>
+              </button>
+            </div>
+          )}
+
           {/* Fila superior: Tarjeta de Identidad (SIN Cerrar Sesión) + Tarjeta WhatsApp · Meowl */}
           <section
             aria-label="Identidad y vínculo de WhatsApp"
@@ -177,17 +259,31 @@ const Perfil = () => {
               </div>
             </article>
 
-            {/* Columna derecha: Vinculación WhatsApp · Meowl */}
+            {/* Columna derecha: Vinculación WhatsApp · Meowl (con Relevo y Recuperación) */}
             {accessToken && (
               <VincularWhatsAppCard
                 key={user.id}
                 accessToken={accessToken}
                 userEmail={user.email || ''}
                 onUnauthorized={handleUnauthorized}
-                onLinked={handleRefreshPerfil}
+                onLinked={handleLinked}
+                onStatusChange={handleWaStatusChange}
               />
             )}
           </section>
+
+          {/* Tarjeta Seguridad de Cuenta (visible cuando el usuario está vinculado) */}
+          {isVinculado && accessToken && (
+            <SeguridadCuentaCard
+              key={`sec-${user.id}`}
+              accessToken={accessToken}
+              tienePasswordRecuperacion={tienePasswordRecuperacion}
+              recoveryUpdatedAt={recoveryUpdatedAt}
+              requiresNewPassword={effectiveRequiresNewPassword}
+              onUnauthorized={handleUnauthorized}
+              onPasswordSaved={handlePasswordSaved}
+            />
+          )}
 
           {/* Sección hidratada: Tu progreso en Meowl (píldoras, 4 KPIs y 4 mini-pestañas) */}
           <MeowlPerfilDashboard

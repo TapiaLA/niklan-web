@@ -87,3 +87,6 @@ export const getVinculacionEstado = (accessToken) =>
 
 export const generarCodigoVinculacion = (accessToken) =>
   requestMeowlApi('/api/vincular/generar', { method: 'POST', accessToken });
+
+export const getMeowlPerfil = (accessToken) =>
+  requestMeowlApi('/api/meowl/perfil', { method: 'GET', accessToken });

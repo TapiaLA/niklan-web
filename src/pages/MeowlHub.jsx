@@ -4,7 +4,9 @@ import { MEOWL_CATEGORIES, MEOWL_COMMANDS } from '../data/meowlCommands';
 import { useAuth } from '../context/authContext';
 import { getVinculacionEstado } from '../services/meowlApi';
 
-const WHATSAPP_BOT_URL = 'https://wa.me/524661257031';
+const MEOWL_GROUP_URL =
+  import.meta.env.VITE_MEOWL_GROUP_URL ||
+  'https://chat.whatsapp.com/GfMThwPm12eCFudGGHXKNN';
 
 const UPCOMING_CATALOG_SLOTS = [
   { id: 'naciones', label: 'Naciones', icon: 'flag' },
@@ -137,15 +139,15 @@ const MeowlHub = () => {
               </span>
 
               <a
-                href={WHATSAPP_BOT_URL}
+                href={MEOWL_GROUP_URL}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="w-full md:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-portal-accent text-portal-on-accent font-display text-sm font-bold whitespace-nowrap hover:opacity-90 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-portal-accent"
               >
                 <span className="material-symbols-outlined text-[19px]" aria-hidden="true">
-                  chat
+                  groups
                 </span>
-                <span>Abrir bot en WhatsApp</span>
+                <span>Unirse al grupo de Meowl</span>
               </a>
             </div>
           </article>
@@ -157,9 +159,9 @@ const MeowlHub = () => {
             Resumen del ecosistema
           </h2>
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-5 items-stretch">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-5 items-stretch h-auto min-w-0">
             {/* Tarjeta 1: Catálogos del Mundo (no interactiva · Próximamente) */}
-            <article className="bg-portal-surface/80 border border-dashed border-portal-border rounded-2xl p-5 sm:p-6 h-full flex flex-col justify-between gap-5">
+            <article className="bg-portal-surface/80 border border-dashed border-portal-border rounded-2xl p-5 sm:p-6 h-auto min-w-0 flex flex-col gap-5">
               <header className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-portal-inner border border-portal-inner-border text-portal-accent flex items-center justify-center shrink-0">
@@ -207,7 +209,7 @@ const MeowlHub = () => {
             </article>
 
             {/* Tarjeta 2: Sistemas activos del bot (datos reales de meowlCommands.js) */}
-            <article className="bg-portal-surface border border-portal-border rounded-2xl p-5 sm:p-6 h-full flex flex-col justify-between gap-4">
+            <article className="bg-portal-surface border border-portal-border rounded-2xl p-5 sm:p-6 h-auto min-w-0 flex flex-col gap-4">
               <header className="flex items-center justify-between gap-3">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <span

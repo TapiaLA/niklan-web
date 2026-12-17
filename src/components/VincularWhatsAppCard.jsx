@@ -62,7 +62,7 @@ const formatFechaVinculacion = (rawDate) => {
  * Módulo de Vinculación Web ↔ WhatsApp para Meowl.
  * Se monta con `key={user.id}` para reiniciar el estado limpiamente al cambiar de cuenta.
  */
-const VincularWhatsAppCard = ({ accessToken, userEmail, onUnauthorized }) => {
+const VincularWhatsAppCard = ({ accessToken, userEmail, onUnauthorized, onLinked }) => {
   const [statusLoading, setStatusLoading] = useState(true);
   const [linkStatus, setLinkStatus] = useState(null); // { vinculado, email, vinculado_en, whatsapp_mascara }
   const [isOffline, setIsOffline] = useState(false);
@@ -162,6 +162,7 @@ const VincularWhatsAppCard = ({ accessToken, userEmail, onUnauthorized }) => {
           setSecondsLeft(0);
           setCodeExpired(false);
           setVerifyFeedback('');
+          onLinked?.();
         } else if (fromManualVerify) {
           setVerifyFeedback(
             'Aún no detectamos tu vinculación. Envía el comando al bot por privado y vuelve a verificar.'
@@ -177,7 +178,7 @@ const VincularWhatsAppCard = ({ accessToken, userEmail, onUnauthorized }) => {
         if (fromManualVerify) setIsVerifying(false);
       }
     },
-    [accessToken, userEmail, handleApiError]
+    [accessToken, userEmail, handleApiError, onLinked]
   );
 
   // Consulta inicial automática al montar

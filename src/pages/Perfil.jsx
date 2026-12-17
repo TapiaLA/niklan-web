@@ -1,47 +1,91 @@
-import { useCallback } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/authContext';
+import { getMeowlPerfil, MeowlApiError } from '../services/meowlApi';
 import VincularWhatsAppCard from '../components/VincularWhatsAppCard';
-
-const MEOWL_PROGRESS_SLOTS = [
-  {
-    id: 'coins',
-    label: 'Meowl Coins',
-    value: '—',
-    caption: 'Saldo y bóveda',
-    icon: 'monetization_on',
-  },
-  {
-    id: 'rango',
-    label: 'Rango / Nivel',
-    value: 'Nv. —',
-    caption: 'Experiencia',
-    icon: 'military_tech',
-  },
-  {
-    id: 'inventario',
-    label: 'Inventario',
-    value: '— ítems',
-    caption: 'Mochila activa',
-    icon: 'backpack',
-  },
-  {
-    id: 'mascotas',
-    label: 'Mascotas',
-    value: '—',
-    caption: 'Compañero actual',
-    icon: 'pets',
-  },
-];
+import MeowlPerfilDashboard from '../components/MeowlPerfilDashboard';
 
 const Perfil = () => {
   const navigate = useNavigate();
   const { session, user, loading: authLoading, signOut } = useAuth();
+  const accessToken = session?.access_token ?? null;
+
+  const [reloadTick, setReloadTick] = useState(0);
+  const [perfilState, setPerfilState] = useState({
+    token: null,
+    tick: -1,
+    data: null,
+    isOffline: false,
+    error: '',
+  });
 
   const handleUnauthorized = useCallback(async () => {
     await signOut();
     navigate('/login', { replace: true });
   }, [signOut, navigate]);
+
+  const handleRefreshPerfil = useCallback(() => {
+    setReloadTick((prev) => prev + 1);
+  }, []);
+
+  useEffect(() => {
+    if (!accessToken) return;
+    let cancelled = false;
+
+    const loadMeowlPerfil = async () => {
+      try {
+        const data = await getMeowlPerfil(accessToken);
+        if (!cancelled) {
+          setPerfilState({
+            token: accessToken,
+            tick: reloadTick,
+            data,
+            isOffline: false,
+            error: '',
+          });
+        }
+      } catch (err) {
+        if (cancelled) return;
+        if (err instanceof MeowlApiError) {
+          if (err.status === 401) {
+            await handleUnauthorized();
+            return;
+          }
+          if (err.code === 'SERVER_OFFLINE') {
+            setPerfilState({
+              token: accessToken,
+              tick: reloadTick,
+              data: null,
+              isOffline: true,
+              error: '',
+            });
+            return;
+          }
+          setPerfilState({
+            token: accessToken,
+            tick: reloadTick,
+            data: null,
+            isOffline: false,
+            error: err.message,
+          });
+          return;
+        }
+
+        setPerfilState({
+          token: accessToken,
+          tick: reloadTick,
+          data: null,
+          isOffline: true,
+          error: '',
+        });
+      }
+    };
+
+    loadMeowlPerfil();
+    return () => {
+      cancelled = true;
+    };
+  }, [accessToken, reloadTick, handleUnauthorized]);
 
   const userDisplayName =
     user?.user_metadata?.full_name ||
@@ -49,6 +93,12 @@ const Perfil = () => {
     user?.email?.split('@')[0] ||
     'Jugador';
   const authProvider = user?.app_metadata?.provider === 'google' ? 'GOOGLE' : 'CORREO';
+
+  const isPerfilLoading =
+    Boolean(accessToken) && (perfilState.token !== accessToken || perfilState.tick !== reloadTick);
+  const effectivePerfilData = perfilState.token === accessToken ? perfilState.data : null;
+  const effectivePerfilOffline = perfilState.token === accessToken ? perfilState.isOffline : false;
+  const effectivePerfilError = perfilState.token === accessToken ? perfilState.error : '';
 
   return (
     <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">
@@ -128,55 +178,25 @@ const Perfil = () => {
             </article>
 
             {/* Columna derecha: Vinculación WhatsApp · Meowl */}
-            {session?.access_token && (
+            {accessToken && (
               <VincularWhatsAppCard
                 key={user.id}
-                accessToken={session.access_token}
+                accessToken={accessToken}
                 userEmail={user.email || ''}
                 onUnauthorized={handleUnauthorized}
+                onLinked={handleRefreshPerfil}
               />
             )}
           </section>
 
-          {/* Sección modular: Tu progreso en Meowl (2x2 móvil / 4 cols PC, sin datos falsos) */}
-          <section aria-labelledby="progress-heading" className="flex flex-col gap-3.5 h-auto min-w-0">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2
-                id="progress-heading"
-                className="font-display text-base font-bold text-portal-text"
-              >
-                Tu progreso en Meowl
-              </h2>
-              <span className="font-portal-mono text-[11px] text-portal-muted bg-portal-inner border border-portal-inner-border px-2.5 py-0.5 rounded-full">
-                Próximamente · Sincronización en vivo
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 items-stretch h-auto min-w-0">
-              {MEOWL_PROGRESS_SLOTS.map((slot) => (
-                <article
-                  key={slot.id}
-                  className="bg-portal-surface border border-portal-border rounded-2xl p-4 sm:p-5 h-auto min-w-0 flex flex-col gap-4"
-                >
-                  <header className="flex items-center justify-between gap-2">
-                    <span className="text-xs text-portal-muted truncate">{slot.label}</span>
-                    <span
-                      className="material-symbols-outlined text-[19px] text-portal-accent shrink-0"
-                      aria-hidden="true"
-                    >
-                      {slot.icon}
-                    </span>
-                  </header>
-                  <div>
-                    <p className="font-display text-xl font-bold text-portal-text tabular-nums">
-                      {slot.value}
-                    </p>
-                    <p className="text-[11px] text-portal-muted mt-0.5 truncate">{slot.caption}</p>
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
+          {/* Sección hidratada: Tu progreso en Meowl (píldoras, 4 KPIs y 4 mini-pestañas) */}
+          <MeowlPerfilDashboard
+            perfilRaw={effectivePerfilData}
+            loading={isPerfilLoading}
+            isOffline={effectivePerfilOffline}
+            errorMsg={effectivePerfilError}
+            onRetry={handleRefreshPerfil}
+          />
 
           {/* Sección: Espacios en Niklan (solo rutas reales o tarjetas informativas Próximamente) */}
           <section aria-labelledby="spaces-heading" className="flex flex-col gap-3.5 h-auto min-w-0">

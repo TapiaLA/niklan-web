@@ -113,20 +113,131 @@ const getRarezaClasses = (rareza) => {
   return 'bg-portal-surface border-portal-border text-portal-muted';
 };
 
-const formatProduccion = (val) => {
-  if (!hasVal(val)) return '—';
+const FLAT_RESOURCE_COST_FIELDS = [
+  { key: 'costo_madera', norm: 'madera', label: 'Madera' },
+  { key: 'costo_hierro', norm: 'hierro', label: 'Hierro' },
+  { key: 'costo_petroleo', norm: 'petroleo', label: 'Petróleo' },
+  { key: 'costo_uranio', norm: 'uranio', label: 'Uranio' },
+];
+
+const extractResourceCosts = (item) => {
+  if (!item || typeof item !== 'object') return [];
+  const entries = [];
+  const seen = new Set();
+
+  FLAT_RESOURCE_COST_FIELDS.forEach(({ key, norm, label }) => {
+    const val = item[key];
+    const num = Number(val);
+    if (hasVal(val) && Number.isFinite(num) && num > 0) {
+      seen.add(norm);
+      entries.push({ key, label, value: num });
+    }
+  });
+
+  const nested = normalizeCostEntries(
+    item.costos_recursos ?? item.costos ?? item.recursos ?? item.materiales
+  );
+  nested.forEach((entry) => {
+    const norm = String(entry.key || entry.label)
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/^costo_/, '');
+    if (seen.has(norm) || norm === 'coins' || norm === 'dinero') return;
+    const num = Number(entry.value);
+    if (hasVal(entry.value) && Number.isFinite(num) && num <= 0) return;
+    seen.add(norm);
+    entries.push(entry);
+  });
+
+  return entries;
+};
+
+const isSoloGobiernoBuilding = (ed) => {
+  if (!ed || typeof ed !== 'object') return true;
+  if (typeof ed.solo_gobierno === 'boolean') return ed.solo_gobierno;
+  if (typeof ed.solo_gobierno === 'number') return ed.solo_gobierno === 1;
+  if (typeof ed.es_privado === 'boolean') return !ed.es_privado;
+  if (typeof ed.privado === 'boolean') return !ed.privado;
+  const rawTipo = String(ed.ambito ?? ed.tipo ?? ed.categoria ?? '').toLowerCase();
+  if (rawTipo.includes('privad') || rawTipo.includes('empresa')) return false;
+  return true;
+};
+
+const formatResourceRate = (val, sign = '+') => {
+  if (!hasVal(val)) return null;
+
   if (typeof val === 'number' || (typeof val === 'string' && Number.isFinite(Number(val)))) {
-    return `${fmtDec(val)}/h`;
+    const num = Number(val);
+    if (num === 0) return null;
+    const prefix = num > 0 ? sign : '';
+    return `${prefix}${fmtDec(num)} / h`;
   }
-  if (typeof val === 'string') return val;
+
+  if (typeof val === 'string') {
+    const clean = val.trim();
+    return clean || null;
+  }
+
+  if (Array.isArray(val)) {
+    const parts = val
+      .map((entry) => formatResourceRate(entry, sign))
+      .filter(Boolean);
+    return parts.length > 0 ? parts.join(' · ') : null;
+  }
+
   if (typeof val === 'object') {
-    const entries = normalizeCostEntries(val);
-    if (entries.length === 0) return '—';
+    const recurso = fmtText(val.recurso ?? val.nombre ?? val.item ?? val.tipo, '');
+    const qtyRaw = val.cantidad_hora ?? val.cantidad ?? val.valor ?? val.monto;
+    if (recurso && hasVal(qtyRaw)) {
+      const qtyNum = Number(qtyRaw);
+      if (Number.isFinite(qtyNum) && qtyNum === 0) return null;
+      const absStr = Number.isFinite(qtyNum) ? fmtDec(Math.abs(qtyNum)) : String(qtyRaw);
+      return `${sign}${absStr} ${recurso} / h`;
+    }
+    if (recurso) return recurso;
+
+    const entries = Object.entries(val).filter(
+      ([, v]) => hasVal(v) && (!Number.isFinite(Number(v)) || Number(v) > 0)
+    );
+    if (entries.length === 0) return null;
     return entries
-      .map((e) => (hasVal(e.value) ? `${fmtDec(e.value)} ${e.label}` : e.label))
+      .map(([k, v]) => {
+        const label = k.replace(/_/g, ' ');
+        const pretty = label.charAt(0).toUpperCase() + label.slice(1);
+        return `${sign}${fmtDec(v)} ${pretty} / h`;
+      })
       .join(' · ');
   }
+
+  return null;
+};
+
+const formatProduccion = (ed) => {
+  if (!ed || typeof ed !== 'object') return '—';
+  const prod = ed.produccion ?? ed.produccion_hora;
+  const formatted = formatResourceRate(prod, '+');
+  if (formatted) return formatted;
+
+  if (hasVal(ed.cantidad_hora) && hasVal(ed.recurso_producido ?? ed.recurso)) {
+    return `+${fmtDec(ed.cantidad_hora)} ${fmtText(ed.recurso_producido ?? ed.recurso)} / h`;
+  }
   return '—';
+};
+
+const formatConsumoPasivo = (ed) => {
+  if (!ed || typeof ed !== 'object') return null;
+  const rawConsumo = ed.consumo ?? ed.consumo_hora ?? ed.consumo_recursos;
+  return formatResourceRate(rawConsumo, '-');
+};
+
+const IdBadge = ({ id }) => {
+  if (!hasVal(id)) return null;
+  return (
+    <span className="font-portal-mono text-[10px] font-bold px-1.5 py-0.5 rounded bg-portal-surface border border-portal-border text-portal-accent shrink-0 tabular-nums">
+      #{id}
+    </span>
+  );
 };
 
 const EmptyBox = ({ icon, title, subtitle }) => (
@@ -349,27 +460,22 @@ const Catalogos = () => {
     if (!catalogos) return [];
     const q = infraSearch.trim().toLowerCase();
     return catalogos.propiedades.infraestructura.filter((ed) => {
-      const rawTipo = String(
-        ed.ambito ?? ed.tipo ?? ed.categoria ?? (ed.es_privado ? 'privado' : ed.es_gobierno ? 'gobierno' : '')
-      ).toLowerCase();
-      const isPrivado =
-        Boolean(ed.es_privado ?? ed.privado) || rawTipo.includes('privad');
-      const isGobierno =
-        Boolean(ed.es_gobierno ?? ed.gobierno ?? ed.estatal) ||
-        rawTipo.includes('gobierno') ||
-        rawTipo.includes('estatal') ||
-        !isPrivado;
+      const soloGobierno = isSoloGobiernoBuilding(ed);
 
-      if (infraScope === 'gobierno' && !isGobierno) return false;
-      if (infraScope === 'privado' && !isPrivado) return false;
+      if (infraScope === 'gobierno' && !soloGobierno) return false;
+      if (infraScope === 'privado' && soloGobierno) return false;
 
       if (!q) return true;
+      const prodRecurso =
+        ed.produccion && typeof ed.produccion === 'object' ? ed.produccion.recurso : '';
       const haystack = [
+        hasVal(ed.id) ? `#${ed.id}` : '',
+        hasVal(ed.id) ? String(ed.id) : '',
         ed.nombre,
         ed.descripcion,
-        ed.tipo,
-        ed.categoria,
-        ed.ambito,
+        ed.requisito,
+        prodRecurso,
+        soloGobierno ? 'solo gobierno' : 'gobierno empresa privado',
       ]
         .filter(Boolean)
         .join(' ')
@@ -807,9 +913,12 @@ const Catalogos = () => {
                             className="bg-portal-inner border border-portal-inner-border rounded-xl p-3.5 h-auto min-w-0 flex flex-col gap-2"
                           >
                             <div className="flex items-start justify-between gap-2 min-w-0">
-                              <h3 className="text-sm font-medium text-portal-text break-words min-w-0">
-                                {fmtText(item.nombre, 'Artículo')}
-                              </h3>
+                              <div className="flex items-start gap-1.5 min-w-0">
+                                <IdBadge id={item.id} />
+                                <h3 className="text-sm font-medium text-portal-text break-words min-w-0">
+                                  {fmtText(item.nombre, 'Artículo')}
+                                </h3>
+                              </div>
                               <span className="font-portal-mono text-xs font-bold text-portal-accent shrink-0 tabular-nums">
                                 {fmtNum(actual)}
                               </span>
@@ -874,9 +983,12 @@ const Catalogos = () => {
                             className="bg-portal-inner border border-portal-inner-border rounded-xl p-3.5 h-auto min-w-0 flex flex-col gap-2.5"
                           >
                             <div className="flex items-start justify-between gap-2 min-w-0">
-                              <h3 className="text-sm font-medium text-portal-text break-words min-w-0">
-                                {fmtText(item.nombre, 'Artículo VIP')}
-                              </h3>
+                              <div className="flex items-start gap-1.5 min-w-0">
+                                <IdBadge id={item.id} />
+                                <h3 className="text-sm font-medium text-portal-text break-words min-w-0">
+                                  {fmtText(item.nombre, 'Artículo VIP')}
+                                </h3>
+                              </div>
                               <span className="font-portal-mono text-xs font-bold text-amber-300 shrink-0 tabular-nums">
                                 {fmtNum(item.precio)}
                               </span>
@@ -1258,18 +1370,19 @@ const Catalogos = () => {
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 h-auto min-w-0">
                       {catalogos.propiedades.casas.map((casa, idx) => {
-                        const recursos = normalizeCostEntries(
-                          casa.costos_recursos ?? casa.recursos ?? casa.materiales
-                        );
+                        const recursos = extractResourceCosts(casa);
                         return (
                           <article
                             key={casa.id ?? `${casa.nombre ?? casa.tipo}-${idx}`}
                             className="bg-portal-inner border border-portal-inner-border rounded-xl p-4 h-auto min-w-0 flex flex-col gap-2.5"
                           >
                             <div className="flex items-start justify-between gap-2 min-w-0">
-                              <h3 className="text-sm font-bold text-portal-text break-words min-w-0">
-                                {fmtText(casa.nombre ?? casa.tipo, 'Propiedad')}
-                              </h3>
+                              <div className="flex items-start gap-1.5 min-w-0">
+                                <IdBadge id={casa.id} />
+                                <h3 className="text-sm font-bold text-portal-text break-words min-w-0">
+                                  {fmtText(casa.nombre ?? casa.tipo, 'Propiedad')}
+                                </h3>
+                              </div>
                               <span className="font-portal-mono text-[11px] text-portal-success shrink-0 tabular-nums">
                                 +{fmtNum(casa.renta_base ?? casa.renta ?? 0)} renta
                               </span>
@@ -1420,33 +1533,42 @@ const Catalogos = () => {
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 h-auto min-w-0">
                       {filteredInfra.map((ed, idx) => {
-                        const rawTipo = String(
-                          ed.ambito ?? ed.tipo ?? ed.categoria ?? ''
-                        ).toLowerCase();
-                        const isPrivado =
-                          Boolean(ed.es_privado ?? ed.privado) || rawTipo.includes('privad');
-                        const costos = normalizeCostEntries(
-                          ed.costos_recursos ?? ed.costos ?? ed.recursos ?? ed.materiales
-                        );
+                        const soloGobierno = isSoloGobiernoBuilding(ed);
+                        const resourceCosts = extractResourceCosts(ed);
                         const costoCoins = ed.costo_coins ?? ed.precio ?? ed.costo;
+                        const costoCoinsNum = Number(costoCoins);
+                        const hasCoinsCost =
+                          hasVal(costoCoins) &&
+                          typeof costoCoins !== 'object' &&
+                          (!Number.isFinite(costoCoinsNum) || costoCoinsNum > 0 || resourceCosts.length === 0);
+                        const produccionText = formatProduccion(ed);
+                        const consumoPasivoText = formatConsumoPasivo(ed);
+                        const consumoEnergia = ed.consumo_energia ?? ed.energia ?? 0;
+                        const mantDiarioNum = Number(ed.mantenimiento_diario ?? 0);
+                        const hasMantDiario = Number.isFinite(mantDiarioNum) && mantDiarioNum > 0;
+                        const requisito = fmtText(ed.requisito ?? ed.requisitos, '');
 
                         return (
                           <article
                             key={ed.id ?? `${ed.nombre}-${idx}`}
-                            className="bg-portal-inner border border-portal-inner-border rounded-xl p-4 h-auto min-w-0 flex flex-col gap-2.5"
+                            className="bg-portal-inner border border-portal-inner-border rounded-xl p-4 h-auto min-w-0 flex flex-col gap-3"
                           >
+                            {/* Cabecera: #ID + Nombre + Badge de tipo */}
                             <div className="flex items-start justify-between gap-2 min-w-0">
-                              <h3 className="text-sm font-bold text-portal-text break-words min-w-0">
-                                {fmtText(ed.nombre, 'Edificio')}
-                              </h3>
+                              <div className="flex items-start gap-1.5 min-w-0">
+                                <IdBadge id={ed.id} />
+                                <h3 className="text-sm font-bold text-portal-text break-words min-w-0 leading-snug">
+                                  {fmtText(ed.nombre, 'Edificio')}
+                                </h3>
+                              </div>
                               <span
-                                className={`font-portal-mono text-[10px] uppercase px-2 py-0.5 rounded-full border shrink-0 ${
-                                  isPrivado
-                                    ? 'bg-amber-500/10 border-amber-500/30 text-amber-300'
-                                    : 'bg-portal-surface border-portal-accent/35 text-portal-accent'
+                                className={`font-portal-mono text-[10px] uppercase px-2 py-0.5 rounded-full border shrink-0 whitespace-nowrap ${
+                                  soloGobierno
+                                    ? 'bg-portal-surface border-portal-accent/35 text-portal-accent'
+                                    : 'bg-amber-500/10 border-amber-500/35 text-amber-300'
                                 }`}
                               >
-                                {isPrivado ? 'Privado' : 'Gobierno'}
+                                {soloGobierno ? 'Solo Gobierno' : 'Gobierno / Empresa'}
                               </span>
                             </div>
 
@@ -1456,36 +1578,90 @@ const Catalogos = () => {
                               </p>
                             )}
 
-                            <dl className="grid grid-cols-2 gap-2 text-[11px] font-portal-mono">
-                              <div className="bg-portal-surface border border-portal-border rounded-lg px-2.5 py-1.5 min-w-0">
-                                <dt className="text-[10px] text-portal-muted uppercase">Energía</dt>
-                                <dd className="text-portal-text font-bold tabular-nums truncate">
-                                  {fmtDec(ed.consumo_energia ?? ed.energia ?? 0)}
+                            {/* Producción por hora y consumo energético */}
+                            <dl className="flex flex-col gap-2 text-[11px] font-portal-mono min-w-0">
+                              <div className="bg-portal-surface border border-portal-border rounded-lg px-2.5 py-2 min-w-0">
+                                <dt className="text-[10px] text-portal-muted uppercase">Prod. / h</dt>
+                                <dd className="text-portal-success font-bold tabular-nums break-words leading-snug mt-0.5">
+                                  {produccionText}
                                 </dd>
                               </div>
-                              <div className="bg-portal-surface border border-portal-border rounded-lg px-2.5 py-1.5 min-w-0">
-                                <dt className="text-[10px] text-portal-muted uppercase">Prod./h</dt>
-                                <dd className="text-portal-success font-bold tabular-nums truncate">
-                                  {formatProduccion(ed.produccion_hora ?? ed.produccion)}
-                                </dd>
+
+                              <div
+                                className={`grid gap-2 min-w-0 ${
+                                  hasMantDiario ? 'grid-cols-2' : 'grid-cols-1'
+                                }`}
+                              >
+                                <div className="bg-portal-surface border border-portal-border rounded-lg px-2.5 py-1.5 min-w-0">
+                                  <dt className="text-[10px] text-portal-muted uppercase">
+                                    Consumo energía
+                                  </dt>
+                                  <dd className="text-portal-text font-bold tabular-nums mt-0.5">
+                                    {fmtDec(consumoEnergia)} ⚡
+                                  </dd>
+                                </div>
+
+                                {hasMantDiario && (
+                                  <div className="bg-portal-surface border border-portal-border rounded-lg px-2.5 py-1.5 min-w-0">
+                                    <dt className="text-[10px] text-portal-muted uppercase">
+                                      Mant. diario
+                                    </dt>
+                                    <dd className="text-amber-300 font-bold tabular-nums break-words mt-0.5">
+                                      {fmtNum(mantDiarioNum)} coins/día
+                                    </dd>
+                                  </div>
+                                )}
                               </div>
+
+                              {consumoPasivoText && (
+                                <div className="bg-portal-danger/10 border border-portal-danger/30 rounded-lg px-2.5 py-1.5 min-w-0">
+                                  <dt className="text-[10px] text-portal-danger/80 uppercase">
+                                    Consumo pasivo / h
+                                  </dt>
+                                  <dd className="text-portal-danger font-bold tabular-nums break-words leading-snug mt-0.5">
+                                    {consumoPasivoText}
+                                  </dd>
+                                </div>
+                              )}
                             </dl>
 
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              {hasVal(costoCoins) && typeof costoCoins !== 'object' && (
-                                <span className="font-portal-mono text-[10px] px-2 py-0.5 rounded bg-portal-surface border border-portal-accent/30 text-portal-accent tabular-nums">
-                                  {fmtNum(costoCoins)} coins
-                                </span>
-                              )}
-                              {costos.map((c) => (
-                                <span
-                                  key={c.key}
-                                  className="font-portal-mono text-[10px] px-2 py-0.5 rounded bg-portal-surface border border-portal-border text-portal-muted tabular-nums"
-                                >
-                                  {c.label}: {fmtNum(c.value)}
-                                </span>
-                              ))}
+                            {/* Costos completos de construcción */}
+                            <div className="flex flex-col gap-1.5 min-w-0">
+                              <span className="font-portal-mono text-[10px] uppercase text-portal-muted">
+                                Costo de construcción
+                              </span>
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                {hasCoinsCost && (
+                                  <span className="font-portal-mono text-[10px] px-2 py-0.5 rounded bg-portal-surface border border-portal-accent/30 text-portal-accent tabular-nums">
+                                    {fmtNum(costoCoins)} coins
+                                  </span>
+                                )}
+                                {resourceCosts.map((c) => (
+                                  <span
+                                    key={c.key}
+                                    className="font-portal-mono text-[10px] px-2 py-0.5 rounded bg-portal-surface border border-portal-border text-portal-text tabular-nums"
+                                  >
+                                    {c.label}: {fmtNum(c.value)}
+                                  </span>
+                                ))}
+                              </div>
                             </div>
+
+                            {/* Requisito (si existe) */}
+                            {requisito && (
+                              <div className="pt-2 border-t border-portal-border flex items-start gap-1.5 text-[11px] text-portal-muted min-w-0">
+                                <span
+                                  className="material-symbols-outlined text-[14px] text-amber-300 shrink-0 mt-0.5"
+                                  aria-hidden="true"
+                                >
+                                  lock
+                                </span>
+                                <span className="break-words leading-snug">
+                                  <strong className="text-portal-text font-medium">Requisito:</strong>{' '}
+                                  {requisito}
+                                </span>
+                              </div>
+                            )}
                           </article>
                         );
                       })}

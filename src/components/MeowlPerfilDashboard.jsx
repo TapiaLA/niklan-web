@@ -66,6 +66,167 @@ const formatRachaValor = (value) => {
   return '—';
 };
 
+const CORE_NATION_RESOURCES = [
+  { key: 'madera', aliases: ['madera'], label: 'Madera', icon: 'forest' },
+  { key: 'hierro', aliases: ['hierro'], label: 'Hierro', icon: 'hardware' },
+  { key: 'petroleo', aliases: ['petroleo', 'petróleo'], label: 'Petróleo', icon: 'oil_barrel' },
+  { key: 'uranio', aliases: ['uranio'], label: 'Uranio', icon: 'science' },
+  { key: 'vacunas', aliases: ['vacunas', 'vacuna'], label: 'Vacunas', icon: 'vaccines' },
+  { key: 'tropas', aliases: ['tropas', 'ejercito', 'ejército', 'soldados'], label: 'Tropas', icon: 'groups' },
+];
+
+const formatNationEnergy = (miPaisRaw) => {
+  if (!miPaisRaw || typeof miPaisRaw !== 'object') return null;
+
+  const rawEnergy =
+    miPaisRaw.energia ??
+    miPaisRaw.energia_neta ??
+    miPaisRaw.energia_disponible ??
+    miPaisRaw.balance_energetico ??
+    miPaisRaw.recursos?.energia;
+
+  if (rawEnergy !== null && rawEnergy !== undefined && rawEnergy !== '') {
+    if (typeof rawEnergy === 'number' || typeof rawEnergy === 'string') {
+      const n = Number(rawEnergy);
+      return Number.isFinite(n) ? formatDecimal(n) : String(rawEnergy);
+    }
+    if (typeof rawEnergy === 'object') {
+      const neta = toOptionalNumber(rawEnergy.neta ?? rawEnergy.balance ?? rawEnergy.disponible ?? rawEnergy.actual);
+      const prod = toOptionalNumber(rawEnergy.produccion ?? rawEnergy.producida ?? rawEnergy.generada ?? rawEnergy.total);
+      const cons = toOptionalNumber(rawEnergy.consumo ?? rawEnergy.consumida ?? rawEnergy.usada);
+
+      if (neta !== null) {
+        if (prod !== null && cons !== null) {
+          return `${formatDecimal(neta)} (+${formatDecimal(prod)} / -${formatDecimal(cons)})`;
+        }
+        return formatDecimal(neta);
+      }
+      if (prod !== null && cons !== null) {
+        return `${formatDecimal(prod - cons)} (+${formatDecimal(prod)} / -${formatDecimal(cons)})`;
+      }
+      if (prod !== null) return formatDecimal(prod);
+    }
+  }
+
+  const flatProd = toOptionalNumber(miPaisRaw.energia_producida ?? miPaisRaw.produccion_energia);
+  const flatCons = toOptionalNumber(miPaisRaw.energia_consumida ?? miPaisRaw.consumo_energia);
+  if (flatProd !== null || flatCons !== null) {
+    const p = flatProd ?? 0;
+    const c = flatCons ?? 0;
+    return `${formatDecimal(p - c)} (+${formatDecimal(p)} / -${formatDecimal(c)})`;
+  }
+
+  return null;
+};
+
+const normalizeNationResources = (miPaisRaw) => {
+  const nested =
+    miPaisRaw.recursos && typeof miPaisRaw.recursos === 'object' && !Array.isArray(miPaisRaw.recursos)
+      ? miPaisRaw.recursos
+      : {};
+
+  const seenKeys = new Set();
+  const list = CORE_NATION_RESOURCES.map((def) => {
+    let foundVal;
+    for (const alias of def.aliases) {
+      seenKeys.add(alias.toLowerCase());
+      if (nested[alias] !== undefined && nested[alias] !== null) {
+        foundVal = nested[alias];
+        break;
+      }
+      if (miPaisRaw[alias] !== undefined && miPaisRaw[alias] !== null) {
+        foundVal = miPaisRaw[alias];
+        break;
+      }
+    }
+    return {
+      key: def.key,
+      label: def.label,
+      icon: def.icon,
+      cantidad: toNumber(foundVal ?? 0, 0),
+    };
+  });
+
+  // Incluir cualquier recurso adicional presente en mi_pais.recursos (ej. acero, comida, etc.)
+  Object.entries(nested).forEach(([rawKey, val]) => {
+    const lower = rawKey.toLowerCase();
+    if (
+      seenKeys.has(lower) ||
+      lower === 'energia' ||
+      lower === 'oro' ||
+      lower === 'oro_reserva' ||
+      lower === 'arca_publica' ||
+      lower === 'coins'
+    ) {
+      return;
+    }
+    const num = toOptionalNumber(val);
+    if (num !== null) {
+      const label = rawKey.replace(/_/g, ' ');
+      list.push({
+        key: rawKey,
+        label: label.charAt(0).toUpperCase() + label.slice(1),
+        icon: 'inventory_2',
+        cantidad: num,
+      });
+    }
+  });
+
+  return list;
+};
+
+const normalizeNationBuildings = (miPaisRaw) => {
+  const rawEdificios =
+    miPaisRaw.edificios ??
+    miPaisRaw.edificios_construidos ??
+    miPaisRaw.infraestructura ??
+    [];
+
+  if (Array.isArray(rawEdificios)) {
+    return rawEdificios
+      .map((ed, idx) => {
+        if (typeof ed === 'string') {
+          const clean = ed.trim();
+          return clean ? { key: `ed-${idx}-${clean}`, id: null, nombre: clean, cantidad: null, nivel: null } : null;
+        }
+        if (ed && typeof ed === 'object') {
+          const nombre = toText(ed.nombre ?? ed.edificio ?? ed.tipo ?? ed.titulo, '');
+          if (!nombre) return null;
+          const id = ed.edificio_id ?? ed.id ?? null;
+          const cantidad = toOptionalNumber(ed.cantidad ?? ed.unidades ?? ed.total);
+          const nivel = toOptionalNumber(ed.nivel);
+          return {
+            key: `ed-${id ?? nombre}-${idx}`,
+            id,
+            nombre,
+            cantidad,
+            nivel,
+          };
+        }
+        return null;
+      })
+      .filter(Boolean);
+  }
+
+  if (rawEdificios && typeof rawEdificios === 'object') {
+    return Object.entries(rawEdificios)
+      .map(([name, val], idx) => {
+        const cantidad = toOptionalNumber(val);
+        if (cantidad !== null && cantidad <= 0) return null;
+        return {
+          key: `ed-map-${name}-${idx}`,
+          id: null,
+          nombre: name.replace(/_/g, ' '),
+          cantidad,
+          nivel: null,
+        };
+      })
+      .filter(Boolean);
+  }
+
+  return [];
+};
+
 const normalizeListLabels = (rawList) => {
   if (!Array.isArray(rawList)) return [];
   return rawList
@@ -422,6 +583,35 @@ const normalizeMeowlPerfil = (raw) => {
       }
     : null;
 
+  const miPaisRaw =
+    (nacionObj.mi_pais && typeof nacionObj.mi_pais === 'object' && !Array.isArray(nacionObj.mi_pais)
+      ? nacionObj.mi_pais
+      : null) ||
+    (root.mi_pais && typeof root.mi_pais === 'object' && !Array.isArray(root.mi_pais)
+      ? root.mi_pais
+      : null);
+
+  const miPais = miPaisRaw
+    ? {
+        nombre: toText(miPaisRaw.nombre ?? nacionObj.pais_actual ?? paisObj?.nombre, 'Tu Nación'),
+        arcaPublica: toNumber(
+          miPaisRaw.arca_publica ??
+            miPaisRaw.fondos_publicos ??
+            miPaisRaw.tesoreria ??
+            miPaisRaw.arca ??
+            0,
+          0
+        ),
+        oroReserva: toNumber(
+          miPaisRaw.oro_reserva ?? miPaisRaw.oro ?? miPaisRaw.reservas_oro ?? 0,
+          0
+        ),
+        energiaText: formatNationEnergy(miPaisRaw),
+        recursos: normalizeNationResources(miPaisRaw),
+        edificios: normalizeNationBuildings(miPaisRaw),
+      }
+    : null;
+
   const habilidades = normalizeListLabels(
     identidad.habilidades ?? progreso.habilidades ?? root.habilidades
   );
@@ -431,6 +621,9 @@ const normalizeMeowlPerfil = (raw) => {
 
   const pityRaw =
     gacha.pity_counter ??
+    gacha.contador ??
+    gacha.actual ??
+    identidad.pity_counter ??
     progreso.pity_counter ??
     root.pity_counter ??
     gacha.pity ??
@@ -438,14 +631,23 @@ const normalizeMeowlPerfil = (raw) => {
     root.pity_gacha ??
     root.gacha_pity ??
     root.pity;
+
+  const pityMax = toOptionalNumber(
+    (pityRaw && typeof pityRaw === 'object' ? pityRaw.maximo ?? pityRaw.limite : null) ??
+      gacha.pity_max ??
+      gacha.maximo ??
+      gacha.limite
+  );
+
+  const pityValue =
+    pityRaw && typeof pityRaw === 'object'
+      ? toNumber(pityRaw.actual ?? pityRaw.contador ?? pityRaw.pity_counter ?? 0, 0)
+      : toNumber(pityRaw ?? 0, 0);
+
   const pityText =
-    pityRaw === null || pityRaw === undefined || pityRaw === ''
-      ? '—'
-      : typeof pityRaw === 'object'
-        ? pityRaw.maximo !== null && pityRaw.maximo !== undefined
-          ? `${formatNumber(pityRaw.actual ?? pityRaw.contador ?? pityRaw.pity_counter ?? 0)} / ${formatNumber(pityRaw.maximo)}`
-          : formatNumber(pityRaw.actual ?? pityRaw.contador ?? pityRaw.pity_counter ?? 0)
-        : formatNumber(pityRaw);
+    pityMax !== null
+      ? `${formatNumber(pityValue)} / ${formatNumber(pityMax)}`
+      : formatNumber(pityValue);
 
   const rachaSemanal = formatRachaValor(
     rachas.progreso_semanal ??
@@ -516,6 +718,7 @@ const normalizeMeowlPerfil = (raw) => {
       puestoGobierno,
       esPresidente,
       infoPais,
+      miPais,
       visas,
     },
   };
@@ -1469,6 +1672,132 @@ const MeowlPerfilDashboard = ({
                     </div>
                   </div>
                 </div>
+
+                {/* Bloque Tesorería y Recursos de tu Nación (solo cuando perfil.nacion.mi_pais existe) */}
+                {data.nacion.miPais && (
+                  <div className="md:col-span-2 bg-portal-inner border border-amber-400/30 rounded-xl p-4 h-auto min-w-0 flex flex-col gap-4">
+                    <header className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-portal-border">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className="material-symbols-outlined text-[18px] text-amber-300 shrink-0"
+                          aria-hidden="true"
+                        >
+                          account_balance
+                        </span>
+                        <h3 className="font-display text-xs font-bold uppercase tracking-wider text-amber-300 truncate">
+                          Tesorería y Recursos de tu Nación
+                        </h3>
+                      </div>
+                      <span className="font-portal-mono text-[11px] px-2.5 py-0.5 rounded-full bg-portal-surface border border-portal-border text-portal-text truncate">
+                        {data.nacion.miPais.nombre}
+                      </span>
+                    </header>
+
+                    {/* Resumen superior: Arca Pública, Oro de Reserva y Energía (si viene en el JSON) */}
+                    <dl
+                      className={`grid gap-2.5 text-xs h-auto min-w-0 ${
+                        data.nacion.miPais.energiaText !== null
+                          ? 'grid-cols-1 sm:grid-cols-3'
+                          : 'grid-cols-1 sm:grid-cols-2'
+                      }`}
+                    >
+                      <div className="bg-portal-surface border border-portal-border rounded-xl p-3 h-auto min-w-0 flex flex-col gap-0.5">
+                        <dt className="font-portal-mono text-[10px] uppercase tracking-wider text-portal-muted">
+                          Arca Pública
+                        </dt>
+                        <dd className="font-display text-base font-bold text-portal-accent tabular-nums break-words">
+                          {formatNumber(data.nacion.miPais.arcaPublica ?? 0)} coins
+                        </dd>
+                      </div>
+
+                      <div className="bg-portal-surface border border-portal-border rounded-xl p-3 h-auto min-w-0 flex flex-col gap-0.5">
+                        <dt className="font-portal-mono text-[10px] uppercase tracking-wider text-portal-muted">
+                          Oro de Reserva
+                        </dt>
+                        <dd className="font-display text-base font-bold text-amber-300 tabular-nums break-words">
+                          {formatNumber(data.nacion.miPais.oroReserva ?? 0)}
+                        </dd>
+                      </div>
+
+                      {data.nacion.miPais.energiaText !== null && (
+                        <div className="bg-portal-surface border border-portal-border rounded-xl p-3 h-auto min-w-0 flex flex-col gap-0.5">
+                          <dt className="font-portal-mono text-[10px] uppercase tracking-wider text-portal-muted">
+                            Energía
+                          </dt>
+                          <dd className="font-portal-mono text-sm font-bold text-portal-success tabular-nums break-words">
+                            {data.nacion.miPais.energiaText}
+                          </dd>
+                        </div>
+                      )}
+                    </dl>
+
+                    {/* Grid compacto de recursos nacionales */}
+                    <div className="flex flex-col gap-2 min-w-0">
+                      <span className="font-portal-mono text-[10px] uppercase tracking-wider text-portal-muted">
+                        Recursos nacionales
+                      </span>
+                      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2 h-auto min-w-0">
+                        {data.nacion.miPais.recursos.map((rec) => (
+                          <div
+                            key={rec.key}
+                            className="bg-portal-surface border border-portal-border rounded-lg p-2.5 h-auto min-w-0 flex flex-col gap-1"
+                          >
+                            <span className="flex items-center gap-1 font-portal-mono text-[10px] text-portal-muted min-w-0">
+                              <span
+                                className="material-symbols-outlined text-[13px] text-portal-accent shrink-0"
+                                aria-hidden="true"
+                              >
+                                {rec.icon}
+                              </span>
+                              <span className="truncate">{rec.label}</span>
+                            </span>
+                            <span className="font-portal-mono text-xs font-bold text-portal-text tabular-nums truncate">
+                              {formatNumber(rec.cantidad ?? 0)}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    {/* Lista compacta de edificios construidos */}
+                    <div className="pt-2.5 border-t border-portal-border flex flex-col gap-2 min-w-0">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-portal-mono text-[10px] uppercase tracking-wider text-portal-muted">
+                          Edificios construidos
+                        </span>
+                        <span className="font-portal-mono text-[11px] text-portal-muted tabular-nums">
+                          {formatNumber(data.nacion.miPais.edificios.length)}
+                        </span>
+                      </div>
+
+                      {data.nacion.miPais.edificios.length === 0 ? (
+                        <p className="text-xs text-portal-muted bg-portal-surface border border-portal-border rounded-lg px-3 py-2">
+                          Aún no hay edificios construidos en tu nación.
+                        </p>
+                      ) : (
+                        <ul className="flex flex-wrap gap-1.5 min-w-0">
+                          {data.nacion.miPais.edificios.map((ed) => (
+                            <li
+                              key={ed.key}
+                              className="inline-flex items-center gap-1.5 font-portal-mono text-[11px] px-2.5 py-1 rounded-lg bg-portal-surface border border-portal-border text-portal-text"
+                            >
+                              {ed.id !== null && ed.id !== undefined && ed.id !== '' && (
+                                <span className="text-portal-accent font-bold">#{ed.id}</span>
+                              )}
+                              <span>{ed.nombre}</span>
+                              {ed.cantidad !== null && ed.cantidad > 1 && (
+                                <span className="text-portal-accent">x{formatNumber(ed.cantidad)}</span>
+                              )}
+                              {ed.nivel !== null && (
+                                <span className="text-portal-muted">Nv.{formatNumber(ed.nivel)}</span>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
             )}
           </div>

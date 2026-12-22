@@ -29,6 +29,66 @@ const copyToClipboard = async (text) => {
   }
 };
 
+const buildDownloadableGuideText = () => {
+  const lines = [
+    '============================================================',
+    'MEOWL LABS — GUÍA DE COMANDOS (https://niklan.org/help)',
+    `Total: ${MEOWL_COMMANDS.length} comandos en ${MEOWL_CATEGORIES.length} categorías`,
+    '============================================================',
+    '',
+  ];
+
+  MEOWL_CATEGORIES.forEach((cat) => {
+    const cmds = MEOWL_COMMANDS.filter((cmd) => cmd.category === cat.id);
+    if (cmds.length === 0) return;
+
+    lines.push(`[${cat.label.toUpperCase()}] (${cmds.length} comandos)`);
+    if (cat.description) {
+      lines.push(cat.description);
+    }
+    lines.push('------------------------------------------------------------');
+
+    cmds.forEach((cmd) => {
+      lines.push(cmd.command);
+      lines.push(`  Descripción: ${cmd.description}`);
+      if (cmd.syntax && cmd.syntax !== cmd.command) {
+        lines.push(`  Sintaxis:    ${cmd.syntax}`);
+      }
+      if (cmd.example) {
+        lines.push(`  Ejemplo:     ${cmd.example}`);
+      }
+      if (cmd.aliases && cmd.aliases.length > 0) {
+        lines.push(`  Alias:       ${cmd.aliases.join(', ')}`);
+      }
+      lines.push('');
+    });
+  });
+
+  return lines.join('\n').trimEnd() + '\n';
+};
+
+const buildCompactGuideText = () => {
+  const lines = [
+    `GUÍA DE COMANDOS — MEOWL LABS (${MEOWL_COMMANDS.length} comandos · niklan.org/help)`,
+    '',
+  ];
+
+  MEOWL_CATEGORIES.forEach((cat) => {
+    const cmds = MEOWL_COMMANDS.filter((cmd) => cmd.category === cat.id);
+    if (cmds.length === 0) return;
+
+    lines.push(`== ${cat.label} ==`);
+    cmds.forEach((cmd) => {
+      const exampleSuffix =
+        cmd.example && cmd.example !== cmd.command ? ` | Ej: ${cmd.example}` : '';
+      lines.push(`• ${cmd.command} — ${cmd.description}${exampleSuffix}`);
+    });
+    lines.push('');
+  });
+
+  return lines.join('\n').trimEnd();
+};
+
 /**
  * Tarjeta compacta de comando: muestra nombre, descripción concisa (2 líneas),
  * botón rápido de copiar y abre el modal de detalle al tocar la tarjeta.
@@ -254,10 +314,29 @@ const Help = () => {
     }
   };
 
+  const handleDownloadGuide = () => {
+    const content = buildDownloadableGuideText();
+    const blob = new Blob([`\uFEFF${content}`], { type: 'text/plain;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'meowl-comandos.txt';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleCopyGuide = () => {
+    handleCopy('guide-compact', buildCompactGuideText());
+  };
+
   const resetFilters = () => {
     setSearchTerm('');
     setSelectedCategory('all');
   };
+
+  const isGuideCopied = copiedKey === 'guide-compact';
 
   return (
     <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8 overflow-x-hidden">
@@ -265,15 +344,45 @@ const Help = () => {
         {/* Cabecera + Buscador */}
         <header className="flex flex-col gap-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="font-display text-[26px] lg:text-[32px] font-bold leading-tight tracking-tight text-portal-text">
-              Comandos de Meowl
-            </h1>
-            <span
-              role="status"
-              className="inline-flex items-center px-2.5 py-1 rounded bg-portal-inner border border-portal-inner-border font-portal-mono text-[11px] text-portal-accent tabular-nums shrink-0"
-            >
-              {MEOWL_COMMANDS.length} comandos
-            </span>
+            <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+              <h1 className="font-display text-[26px] lg:text-[32px] font-bold leading-tight tracking-tight text-portal-text">
+                Comandos de Meowl
+              </h1>
+              <span
+                role="status"
+                className="inline-flex items-center px-2.5 py-1 rounded bg-portal-inner border border-portal-inner-border font-portal-mono text-[11px] text-portal-accent tabular-nums shrink-0"
+              >
+                {MEOWL_COMMANDS.length} comandos
+              </span>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleCopyGuide}
+                className={`min-h-[34px] px-2.5 py-1.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-portal-accent ${
+                  isGuideCopied
+                    ? 'bg-portal-success-bg border-portal-success-border text-portal-success'
+                    : 'bg-portal-inner border-portal-inner-border text-portal-muted hover:text-portal-accent hover:border-portal-accent'
+                }`}
+              >
+                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                  {isGuideCopied ? 'check' : 'content_copy'}
+                </span>
+                <span>{isGuideCopied ? 'Copiado' : 'Copiar guía'}</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDownloadGuide}
+                className="min-h-[34px] px-2.5 py-1.5 rounded-lg bg-portal-inner border border-portal-inner-border text-portal-muted hover:text-portal-accent hover:border-portal-accent text-xs font-medium inline-flex items-center gap-1.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-portal-accent"
+              >
+                <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                  download
+                </span>
+                <span>Descargar .txt</span>
+              </button>
+            </div>
           </div>
 
           <div className="relative w-full">

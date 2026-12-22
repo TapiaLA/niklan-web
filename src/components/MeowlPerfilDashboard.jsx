@@ -1,10 +1,18 @@
 import { useState, useMemo } from 'react';
 
 const numberFormatter = new Intl.NumberFormat('es-MX');
+const decimalFormatter = new Intl.NumberFormat('es-MX', {
+  maximumFractionDigits: 2,
+});
 
 const formatNumber = (value) => {
   const num = Number(value);
   return Number.isFinite(num) ? numberFormatter.format(num) : '0';
+};
+
+const formatDecimal = (value) => {
+  const num = Number(value);
+  return Number.isFinite(num) ? decimalFormatter.format(num) : '0';
 };
 
 const toNumber = (value, fallback = 0) => {
@@ -13,20 +21,40 @@ const toNumber = (value, fallback = 0) => {
   return Number.isFinite(num) ? num : fallback;
 };
 
+const toOptionalNumber = (value) => {
+  if (value === null || value === undefined || value === '') return null;
+  const num = Number(value);
+  return Number.isFinite(num) ? num : null;
+};
+
 const toText = (value, fallback = '') => {
   if (typeof value === 'string') return value.trim() || fallback;
   if (typeof value === 'number' && Number.isFinite(value)) return String(value);
   return fallback;
 };
 
+const isMeaningfulLabel = (value) =>
+  Boolean(value) && !/^(sin rango|sin profesi[oó]n|ningun[oa]|none|null|-)$/i.test(value.trim());
+
 const formatRachaValor = (value) => {
   if (value === null || value === undefined || value === '') return '—';
   if (typeof value === 'boolean') return value ? 'Reclamada' : 'Disponible';
-  if (typeof value === 'number') return `${formatNumber(value)}`;
-  if (typeof value === 'string') return value;
+  if (typeof value === 'number' && Number.isFinite(value)) return `${formatNumber(value)}`;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return '—';
+    const asNum = Number(trimmed);
+    return Number.isFinite(asNum) ? `${formatNumber(asNum)}` : trimmed;
+  }
   if (typeof value === 'object') {
-    if (value.actual !== undefined) return `${formatNumber(value.actual)}`;
-    if (value.consecutiva !== undefined) return `${formatNumber(value.consecutiva)}`;
+    const actualRaw = value.actual ?? value.progreso ?? value.consecutiva;
+    if (actualRaw !== null && actualRaw !== undefined && actualRaw !== '') {
+      const metaRaw = value.meta ?? value.total ?? value.objetivo;
+      if (metaRaw !== null && metaRaw !== undefined && metaRaw !== '') {
+        return `${formatNumber(actualRaw)} / ${formatNumber(metaRaw)}`;
+      }
+      return `${formatNumber(actualRaw)}`;
+    }
     if (value.cobrado !== undefined || value.reclamado !== undefined) {
       return value.cobrado || value.reclamado ? 'Reclamada' : 'Disponible';
     }
@@ -76,12 +104,12 @@ const normalizeMeowlPerfil = (raw) => {
   const nacionObj =
     root.nacion && typeof root.nacion === 'object' ? root.nacion : {};
   const paisObj =
+    (nacionObj.info_pais && typeof nacionObj.info_pais === 'object' && nacionObj.info_pais) ||
     (root.info_pais && typeof root.info_pais === 'object' && root.info_pais) ||
     (root.pais_info && typeof root.pais_info === 'object' && root.pais_info) ||
-    (nacionObj.info_pais && typeof nacionObj.info_pais === 'object' && nacionObj.info_pais) ||
     (nacionObj.pais && typeof nacionObj.pais === 'object' && nacionObj.pais) ||
     (root.pais && typeof root.pais === 'object' && root.pais) ||
-    {};
+    null;
 
   // Finanzas
   const efectivo = toNumber(
@@ -136,9 +164,16 @@ const normalizeMeowlPerfil = (raw) => {
     efectivo + banco + inversionMonto - deuda
   );
 
-  // Nivel / Rango / EXP
+  // Grado (Nivel principal) / Rango / Profesión / EXP
   const nivel = toNumber(progreso.nivel ?? root.nivel, 1);
-  const rango = toText(progreso.rango ?? root.rango, 'Sin rango');
+  const rawRango = toText(progreso.rango ?? root.rango, '');
+  const rawProfesion = toText(progreso.profesion ?? root.profesion, '');
+  const gradoSubtitulo = isMeaningfulLabel(rawRango)
+    ? rawRango
+    : isMeaningfulLabel(rawProfesion)
+      ? rawProfesion
+      : '';
+  const profesion = isMeaningfulLabel(rawProfesion) ? rawProfesion : 'Sin profesión';
   const exp = toNumber(progreso.exp ?? progreso.experiencia ?? root.exp ?? root.experiencia, 0);
   const expSiguiente = toNumber(
     progreso.exp_siguiente_nivel ??
@@ -319,7 +354,7 @@ const normalizeMeowlPerfil = (raw) => {
   const paisActual = toText(
     nacionObj.pais_actual ??
       nacionObj.nombre ??
-      paisObj.nombre ??
+      paisObj?.nombre ??
       root.pais_actual ??
       (typeof root.pais === 'string' ? root.pais : ''),
     'Sin nación'
@@ -337,53 +372,75 @@ const normalizeMeowlPerfil = (raw) => {
     'Ninguno'
   );
 
-  const infoPais =
-    paisObj && (paisObj.gobierno || paisObj.nivel !== undefined || paisObj.impuestos !== undefined || paisObj.estabilidad !== undefined)
-      ? {
-          gobierno: toText(paisObj.gobierno ?? paisObj.regimen, '—'),
-          nivel:
-            paisObj.nivel !== undefined && paisObj.nivel !== null
-              ? toNumber(paisObj.nivel, 1)
-              : null,
-          impuestos:
-            paisObj.impuestos !== undefined && paisObj.impuestos !== null
-              ? toNumber(paisObj.impuestos, 0)
-              : paisObj.iva !== undefined && paisObj.iva !== null
-                ? toNumber(paisObj.iva, 0)
-                : null,
-          estabilidad:
-            paisObj.estabilidad !== undefined && paisObj.estabilidad !== null
-              ? paisObj.estabilidad
-              : null,
-        }
-      : null;
+  const rawTipoGobierno =
+    paisObj?.tipo_gobierno ?? paisObj?.gobierno ?? paisObj?.regimen ?? null;
+  const rawPaisNivel = toOptionalNumber(paisObj?.nivel);
+  const rawImpuestos = toOptionalNumber(
+    paisObj?.impuestos_porcentaje ?? paisObj?.impuestos ?? paisObj?.iva
+  );
+  const rawEstabilidad =
+    paisObj?.indice_estabilidad !== null && paisObj?.indice_estabilidad !== undefined
+      ? paisObj.indice_estabilidad
+      : paisObj?.estabilidad !== null && paisObj?.estabilidad !== undefined
+        ? paisObj.estabilidad
+        : null;
 
-  const profesion = toText(progreso.profesion ?? root.profesion, 'Sin profesión');
+  const hasInfoPais =
+    Boolean(paisObj) &&
+    (rawTipoGobierno !== null ||
+      rawPaisNivel !== null ||
+      rawImpuestos !== null ||
+      rawEstabilidad !== null);
+
+  const infoPais = hasInfoPais
+    ? {
+        tipoGobierno: toText(rawTipoGobierno, '—'),
+        nivel: rawPaisNivel,
+        impuestosPorcentaje: rawImpuestos,
+        indiceEstabilidad: rawEstabilidad,
+      }
+    : null;
+
   const habilidades = normalizeListLabels(progreso.habilidades ?? root.habilidades);
   const visas = normalizeListLabels(
     nacionObj.visas_aprobadas ?? nacionObj.visas ?? root.visas_aprobadas ?? root.visas
   );
 
   const pityRaw =
+    gacha.pity_counter ??
+    progreso.pity_counter ??
+    root.pity_counter ??
     gacha.pity ??
     progreso.pity_gacha ??
     root.pity_gacha ??
     root.gacha_pity ??
     root.pity;
   const pityText =
-    pityRaw === null || pityRaw === undefined
+    pityRaw === null || pityRaw === undefined || pityRaw === ''
       ? '—'
       : typeof pityRaw === 'object'
-        ? pityRaw.maximo
-          ? `${formatNumber(pityRaw.actual ?? pityRaw.contador ?? 0)} / ${formatNumber(pityRaw.maximo)}`
-          : formatNumber(pityRaw.actual ?? pityRaw.contador ?? 0)
+        ? pityRaw.maximo !== null && pityRaw.maximo !== undefined
+          ? `${formatNumber(pityRaw.actual ?? pityRaw.contador ?? pityRaw.pity_counter ?? 0)} / ${formatNumber(pityRaw.maximo)}`
+          : formatNumber(pityRaw.actual ?? pityRaw.contador ?? pityRaw.pity_counter ?? 0)
         : formatNumber(pityRaw);
 
   const rachaSemanal = formatRachaValor(
-    rachas.semanal ?? rachas.racha_semanal ?? root.racha_semanal ?? root.semanal
+    rachas.progreso_semanal ??
+      progreso.progreso_semanal ??
+      root.progreso_semanal ??
+      rachas.semanal ??
+      rachas.racha_semanal ??
+      root.racha_semanal ??
+      root.semanal
   );
   const rachaMensual = formatRachaValor(
-    rachas.mensual ?? rachas.racha_mensual ?? root.racha_mensual ?? root.mensual
+    rachas.progreso_mensual ??
+      progreso.progreso_mensual ??
+      root.progreso_mensual ??
+      rachas.mensual ??
+      rachas.racha_mensual ??
+      root.racha_mensual ??
+      root.mensual
   );
 
   return {
@@ -407,7 +464,7 @@ const normalizeMeowlPerfil = (raw) => {
     },
     progreso: {
       nivel,
-      rango,
+      gradoSubtitulo,
       exp,
       expSiguiente,
       expPct,
@@ -449,7 +506,7 @@ const DETAIL_TABS = [
 
 const PLACEHOLDER_KPIS = [
   { id: 'coins', label: 'Meowl Coins', value: '—', caption: 'Saldo y bóveda', icon: 'monetization_on' },
-  { id: 'rango', label: 'Rango / Nivel', value: 'Nv. —', caption: 'Experiencia', icon: 'military_tech' },
+  { id: 'grado', label: 'Grado', value: 'Grado —', caption: 'Experiencia', icon: 'military_tech' },
   { id: 'inventario', label: 'Inventario', value: '— ítems', caption: 'Mochila activa', icon: 'backpack' },
   { id: 'mascotas', label: 'Mascota', value: '—', caption: 'Compañero actual', icon: 'pets' },
 ];
@@ -692,10 +749,10 @@ const MeowlPerfilDashboard = ({
               </div>
             </article>
 
-            {/* KPI 2: Rango / Nivel + barra de EXP */}
+            {/* KPI 2: Grado (nivel principal) + barra de EXP */}
             <article className="bg-portal-surface border border-portal-border rounded-2xl p-4 sm:p-5 h-auto min-w-0 flex flex-col gap-3">
               <header className="flex items-center justify-between gap-2">
-                <span className="text-xs text-portal-muted truncate">Rango / Nivel</span>
+                <span className="text-xs text-portal-muted truncate">Grado</span>
                 <span
                   className="material-symbols-outlined text-[19px] text-portal-accent shrink-0"
                   aria-hidden="true"
@@ -705,10 +762,14 @@ const MeowlPerfilDashboard = ({
               </header>
               <div className="flex flex-col gap-1.5 min-w-0">
                 <p className="font-display text-lg sm:text-xl font-bold text-portal-text tabular-nums truncate">
-                  Nv. {formatNumber(data.progreso.nivel)}
+                  Grado {formatNumber(data.progreso.nivel)}
                 </p>
-                <p className="text-[11px] text-portal-muted truncate">{data.progreso.rango}</p>
-                {data.progreso.expSiguiente > 0 && (
+                {data.progreso.gradoSubtitulo && (
+                  <p className="text-[11px] text-portal-muted truncate">
+                    {data.progreso.gradoSubtitulo}
+                  </p>
+                )}
+                {data.progreso.expSiguiente > 0 ? (
                   <div className="flex flex-col gap-1 pt-0.5">
                     <div
                       className="w-full h-1.5 rounded-full bg-portal-inner overflow-hidden"
@@ -727,6 +788,10 @@ const MeowlPerfilDashboard = ({
                       {formatNumber(data.progreso.exp)} / {formatNumber(data.progreso.expSiguiente)} EXP
                     </span>
                   </div>
+                ) : (
+                  !data.progreso.gradoSubtitulo && (
+                    <p className="text-[11px] text-portal-muted truncate">Experiencia activa</p>
+                  )
                 )}
               </div>
             </article>
@@ -1188,7 +1253,7 @@ const MeowlPerfilDashboard = ({
                           Gobierno
                         </span>
                         <span className="text-portal-text truncate block">
-                          {data.nacion.infoPais.gobierno}
+                          {data.nacion.infoPais.tipoGobierno}
                         </span>
                       </div>
                       <div className="min-w-0">
@@ -1196,7 +1261,8 @@ const MeowlPerfilDashboard = ({
                           Nivel país
                         </span>
                         <span className="font-portal-mono text-portal-text tabular-nums block">
-                          {data.nacion.infoPais.nivel !== null
+                          {data.nacion.infoPais.nivel !== null &&
+                          data.nacion.infoPais.nivel !== undefined
                             ? `Nv. ${formatNumber(data.nacion.infoPais.nivel)}`
                             : '—'}
                         </span>
@@ -1206,8 +1272,9 @@ const MeowlPerfilDashboard = ({
                           Impuestos
                         </span>
                         <span className="font-portal-mono text-portal-text tabular-nums block">
-                          {data.nacion.infoPais.impuestos !== null
-                            ? `${formatNumber(data.nacion.infoPais.impuestos)}%`
+                          {data.nacion.infoPais.impuestosPorcentaje !== null &&
+                          data.nacion.infoPais.impuestosPorcentaje !== undefined
+                            ? `${formatDecimal(data.nacion.infoPais.impuestosPorcentaje)}%`
                             : '—'}
                         </span>
                       </div>
@@ -1216,10 +1283,11 @@ const MeowlPerfilDashboard = ({
                           Estabilidad
                         </span>
                         <span className="font-portal-mono text-portal-text tabular-nums block">
-                          {data.nacion.infoPais.estabilidad !== null
-                            ? typeof data.nacion.infoPais.estabilidad === 'number'
-                              ? `${formatNumber(data.nacion.infoPais.estabilidad)}%`
-                              : String(data.nacion.infoPais.estabilidad)
+                          {data.nacion.infoPais.indiceEstabilidad !== null &&
+                          data.nacion.infoPais.indiceEstabilidad !== undefined
+                            ? Number.isFinite(Number(data.nacion.infoPais.indiceEstabilidad))
+                              ? formatDecimal(Number(data.nacion.infoPais.indiceEstabilidad))
+                              : String(data.nacion.infoPais.indiceEstabilidad)
                             : '—'}
                         </span>
                       </div>

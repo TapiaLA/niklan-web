@@ -329,27 +329,33 @@ const Perfil = () => {
                 </span>
               </Link>
 
-              {/* Tarjeta informativa no interactiva: Catálogos del Mundo */}
-              <article className="bg-portal-surface/70 border border-dashed border-portal-border rounded-2xl p-4 sm:p-5 h-auto min-w-0 flex items-center justify-between gap-3">
+              {/* Ruta real activa: /catalogos */}
+              <Link
+                to="/catalogos"
+                className="bg-portal-surface border border-portal-border hover:border-portal-accent rounded-2xl p-4 sm:p-5 h-auto min-w-0 flex items-center justify-between gap-3 transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-portal-accent"
+              >
                 <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="w-10 h-10 rounded-xl bg-portal-inner border border-portal-inner-border text-portal-muted flex items-center justify-center shrink-0">
+                  <div className="w-10 h-10 rounded-xl bg-portal-inner border border-portal-inner-border text-portal-accent flex items-center justify-center shrink-0">
                     <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
                       public
                     </span>
                   </div>
                   <div className="min-w-0">
-                    <h3 className="font-display text-sm sm:text-base font-bold text-portal-text/80 truncate">
+                    <h3 className="font-display text-sm sm:text-base font-bold text-portal-text group-hover:text-portal-accent transition-colors truncate">
                       Catálogos del Mundo
                     </h3>
                     <p className="text-xs text-portal-muted truncate mt-0.5">
-                      Naciones, tiendas y propiedades del ecosistema
+                      Naciones, tiendas, automotriz, propiedades y subastas
                     </p>
                   </div>
                 </div>
-                <span className="font-portal-mono text-[10px] uppercase tracking-wider text-portal-muted bg-portal-inner border border-portal-inner-border px-2.5 py-1 rounded-full shrink-0">
-                  Próximamente
+                <span
+                  className="material-symbols-outlined text-portal-muted group-hover:text-portal-accent group-hover:translate-x-0.5 transition-all shrink-0"
+                  aria-hidden="true"
+                >
+                  chevron_right
                 </span>
-              </article>
+              </Link>
             </div>
           </section>
         </div>

@@ -18,6 +18,7 @@ import Manuales from './pages/Manuales';
 import ManualDetail from './pages/ManualDetail';
 import Juegos from './pages/Juegos';
 import MeowlHub from './pages/MeowlHub';
+import Catalogos from './pages/Catalogos';
 import Help from './pages/Help';
 import Login from './pages/Login';
 import Perfil from './pages/Perfil';
@@ -45,6 +46,7 @@ function App() {
           {/* Portal Meowl con App Shell responsivo aislado */}
           <Route element={<MeowlAppShell />}>
             <Route path="/juegos/meowl" element={<MeowlHub />} />
+            <Route path="/catalogos" element={<Catalogos />} />
             <Route path="/help" element={<Help />} />
             <Route path="/perfil" element={<Perfil />} />
           </Route>

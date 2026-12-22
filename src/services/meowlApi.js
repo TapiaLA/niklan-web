@@ -15,8 +15,11 @@ export class MeowlApiError extends Error {
   }
 }
 
-const requestMeowlApi = async (path, { method = 'GET', accessToken, body } = {}) => {
-  if (!accessToken) {
+const requestMeowlApi = async (
+  path,
+  { method = 'GET', accessToken, body, requireAuth = true } = {}
+) => {
+  if (requireAuth && !accessToken) {
     throw new MeowlApiError('Tu sesión expiró. Inicia sesión nuevamente.', {
       status: 401,
       code: 'UNAUTHORIZED',
@@ -24,9 +27,12 @@ const requestMeowlApi = async (path, { method = 'GET', accessToken, body } = {})
   }
 
   const headers = {
-    Authorization: `Bearer ${accessToken}`,
     Accept: 'application/json',
   };
+
+  if (requireAuth && accessToken) {
+    headers.Authorization = `Bearer ${accessToken}`;
+  }
 
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
@@ -125,4 +131,10 @@ export const recuperarCuenta = (accessToken, { identificador, password }) =>
     method: 'POST',
     accessToken,
     body: { identificador, password },
+  });
+
+export const getMeowlCatalogos = () =>
+  requestMeowlApi('/api/meowl/catalogos', {
+    method: 'GET',
+    requireAuth: false,
   });

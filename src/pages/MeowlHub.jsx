@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
-import { Navigate, useLocation } from 'react-router-dom';
+import { Link, Navigate, useLocation } from 'react-router-dom';
 import { MEOWL_CATEGORIES, MEOWL_COMMANDS } from '../data/meowlCommands';
 import { useAuth } from '../context/authContext';
 import { getVinculacionEstado } from '../services/meowlApi';
@@ -8,10 +8,10 @@ const MEOWL_GROUP_URL =
   import.meta.env.VITE_MEOWL_GROUP_URL ||
   'https://chat.whatsapp.com/GfMThwPm12eCFudGGHXKNN';
 
-const UPCOMING_CATALOG_SLOTS = [
-  { id: 'naciones', label: 'Naciones', icon: 'flag' },
-  { id: 'tiendas', label: 'Tiendas', icon: 'storefront' },
-  { id: 'propiedades', label: 'Propiedades', icon: 'home_work' },
+const CATALOG_HIGHLIGHTS = [
+  { id: 'naciones', label: 'Naciones', subtitle: 'Capital y soberanas', icon: 'flag' },
+  { id: 'tiendas', label: 'Tiendas', subtitle: 'Mercado, VIP y Gacha', icon: 'storefront' },
+  { id: 'propiedades', label: 'Propiedades', subtitle: 'Casas y edificios', icon: 'home_work' },
 ];
 
 const MeowlHub = () => {
@@ -160,8 +160,11 @@ const MeowlHub = () => {
           </h2>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-5 items-stretch h-auto min-w-0">
-            {/* Tarjeta 1: Catálogos del Mundo (no interactiva · Próximamente) */}
-            <article className="bg-portal-surface/80 border border-dashed border-portal-border rounded-2xl p-5 sm:p-6 h-auto min-w-0 flex flex-col gap-5">
+            {/* Tarjeta 1: Catálogos del Mundo (enlace interactivo real a /catalogos) */}
+            <Link
+              to="/catalogos"
+              className="bg-portal-surface border border-portal-border hover:border-portal-accent rounded-2xl p-5 sm:p-6 h-auto min-w-0 flex flex-col gap-5 transition-colors group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-portal-accent"
+            >
               <header className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-10 h-10 rounded-xl bg-portal-inner border border-portal-inner-border text-portal-accent flex items-center justify-center shrink-0">
@@ -170,27 +173,30 @@ const MeowlHub = () => {
                     </span>
                   </div>
                   <div className="min-w-0">
-                    <h3 className="font-display text-base sm:text-lg font-bold text-portal-text">
+                    <h3 className="font-display text-base sm:text-lg font-bold text-portal-text group-hover:text-portal-accent transition-colors">
                       Catálogos del Mundo
                     </h3>
                     <p className="text-xs text-portal-muted mt-0.5">
-                      Directorio en vivo de naciones, tiendas y propiedades
+                      Directorio en vivo de naciones, tiendas, automotriz, propiedades y subastas
                     </p>
                   </div>
                 </div>
-                <span className="font-portal-mono text-[10px] uppercase tracking-wider text-portal-muted bg-portal-inner border border-portal-inner-border px-2.5 py-1 rounded-full shrink-0">
-                  Próximamente
+                <span
+                  className="material-symbols-outlined text-portal-muted group-hover:text-portal-accent group-hover:translate-x-0.5 transition-all shrink-0"
+                  aria-hidden="true"
+                >
+                  chevron_right
                 </span>
               </header>
 
               <div className="grid grid-cols-3 gap-2.5">
-                {UPCOMING_CATALOG_SLOTS.map((slot) => (
+                {CATALOG_HIGHLIGHTS.map((slot) => (
                   <div
                     key={slot.id}
-                    className="bg-portal-inner border border-portal-inner-border rounded-xl p-3 flex flex-col justify-between gap-2 min-w-0"
+                    className="bg-portal-inner border border-portal-inner-border rounded-xl p-3 flex flex-col gap-2 min-w-0"
                   >
                     <span
-                      className="material-symbols-outlined text-[18px] text-portal-muted"
+                      className="material-symbols-outlined text-[18px] text-portal-accent"
                       aria-hidden="true"
                     >
                       {slot.icon}
@@ -199,14 +205,14 @@ const MeowlHub = () => {
                       <span className="block text-xs font-medium text-portal-text truncate">
                         {slot.label}
                       </span>
-                      <span className="block font-portal-mono text-[11px] text-portal-muted mt-0.5">
-                        —
+                      <span className="block text-[10px] text-portal-muted mt-0.5 truncate">
+                        {slot.subtitle}
                       </span>
                     </div>
                   </div>
                 ))}
               </div>
-            </article>
+            </Link>
 
             {/* Tarjeta 2: Sistemas activos del bot (datos reales de meowlCommands.js) */}
             <article className="bg-portal-surface border border-portal-border rounded-2xl p-5 sm:p-6 h-auto min-w-0 flex flex-col gap-4">

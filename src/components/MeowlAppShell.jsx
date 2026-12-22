@@ -3,9 +3,10 @@ import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/authContext';
 
 const MEOWL_APP_NAV = [
-  { to: '/juegos/meowl', label: 'Meowl', icon: 'smart_toy' },
-  { to: '/help', label: 'Comandos', icon: 'terminal' },
-  { to: '/perfil', label: 'Perfil', icon: 'person' },
+  { to: '/juegos/meowl', label: 'Meowl', mobileLabel: 'Meowl', icon: 'smart_toy' },
+  { to: '/catalogos', label: 'Catálogos', mobileLabel: 'Mundo', icon: 'public' },
+  { to: '/help', label: 'Comandos', mobileLabel: 'Comandos', icon: 'terminal' },
+  { to: '/perfil', label: 'Perfil', mobileLabel: 'Perfil', icon: 'person' },
 ];
 
 const ECOSYSTEM_NAV = [
@@ -399,7 +400,7 @@ const MeowlAppShell = () => {
         aria-label="Navegación principal de Meowl"
         className="lg:hidden fixed bottom-0 inset-x-0 z-40 bg-portal-bg/85 backdrop-blur-md border-t border-portal-border"
       >
-        <div className="max-w-lg mx-auto grid grid-cols-3 h-16">
+        <div className="max-w-lg mx-auto grid grid-cols-4 h-16">
           {MEOWL_APP_NAV.map((item) => {
             const isActive = pathname === item.to;
             return (
@@ -407,12 +408,12 @@ const MeowlAppShell = () => {
                 key={item.to}
                 to={item.to}
                 aria-current={isActive ? 'page' : undefined}
-                className={`flex flex-col items-center justify-center gap-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-portal-accent ${
+                className={`flex flex-col items-center justify-center gap-1 px-1 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-portal-accent ${
                   isActive ? 'text-portal-accent' : 'text-portal-muted hover:text-portal-text'
                 }`}
               >
                 <span
-                  className={`material-symbols-outlined text-[22px] ${
+                  className={`material-symbols-outlined text-[21px] ${
                     isActive ? 'material-symbol-filled' : ''
                   }`}
                   aria-hidden="true"
@@ -420,7 +421,7 @@ const MeowlAppShell = () => {
                   {item.icon}
                 </span>
                 <span className="text-[11px] font-medium leading-none whitespace-nowrap">
-                  {item.label}
+                  {item.mobileLabel}
                 </span>
               </Link>
             );

@@ -1,5 +1,6 @@
 import { useState, useMemo, useRef, useEffect } from 'react';
 import { MEOWL_CATEGORIES, MEOWL_COMMANDS } from '../data/meowlCommands';
+import { usePageMeta } from '../hooks/usePageMeta';
 
 const copyToClipboard = async (text) => {
   if (navigator.clipboard && window.isSecureContext) {
@@ -237,6 +238,13 @@ const CategoryCarousel = ({ section, copiedKey, onCopy, onSelect }) => {
 };
 
 const Help = () => {
+  usePageMeta({
+    title: 'Guía de Comandos (/help) · Meowl RPG — Niklan (niklan.org)',
+    description:
+      'Buscador y guía completa de comandos de Meowl RPG para WhatsApp: economía, naciones, inventario, mascotas, trabajos y más. Descargable en texto plano.',
+    canonicalPath: '/help',
+  });
+
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('all');
   const [selectedCommand, setSelectedCommand] = useState(null);

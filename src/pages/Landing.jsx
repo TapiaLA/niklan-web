@@ -1,59 +1,116 @@
 import { useRef, useState, useEffect } from 'react';
 import emailjs from '@emailjs/browser';
 import { Link } from 'react-router-dom';
+import { useAuth } from '../context/authContext';
+import { usePageMeta } from '../hooks/usePageMeta';
+import LiveTelemetryTerminal from '../components/LiveTelemetryTerminal';
+import Footer from '../components/Footer';
 
 const EMAILJS_SERVICE_ID = import.meta.env.VITE_EMAILJS_SERVICE_ID || 'service_y0mfrer';
 const EMAILJS_TEMPLATE_ID = import.meta.env.VITE_EMAILJS_TEMPLATE_ID || 'template_eisdvui';
 const EMAILJS_PUBLIC_KEY = import.meta.env.VITE_EMAILJS_PUBLIC_KEY || '-3vTsvPyg7FTWU1km';
 
-const MENSAJES_SIMULADOS = [
-  { text: 'root@itess-node:~# ./start_meowl.sh', color: 'text-primary-fixed' },
-  { text: '[INFO] Inicializando núcleos de red neuronal...', color: 'text-zinc-400' },
-  { text: '[OK] Conectando módulos de inteligencia...', color: 'text-tertiary-container' },
-  { text: '[Meowl] Escuchando puerto 3000...', color: 'text-zinc-400' },
-  { text: '[WARN] Intento de conexión no autorizada bloqueado.', color: 'text-error' },
-  { text: '[Xio] Sincronizando base de datos...', color: 'text-zinc-400' },
-  { text: '[OK] Sistemas 100% operativos.', color: 'text-tertiary-container' },
-  { text: 'root@itess-node:~# pm2 flush', color: 'text-primary-fixed' },
-  { text: '[INFO] Vaciando registros antiguos...', color: 'text-zinc-400' },
-  { text: '[OK] Memoria caché liberada.', color: 'text-tertiary-container' },
+const HERO_SLIDES = [
+  {
+    src: '/hero/hero-software.jpg',
+    label: 'Software & Meowl RPG',
+    alt: 'Entorno de desarrollo de software e ingeniería Niklan',
+  },
+  {
+    src: '/hero/hero-hardware.jpg',
+    label: 'Hardware & Diagnóstico',
+    alt: 'Mantenimiento y soporte técnico de hardware en Salvatierra',
+  },
+  {
+    src: '/hero/hero-infra.jpg',
+    label: 'Infraestructura & Redes',
+    alt: 'Infraestructura Linux, servidores y redes locales Niklan',
+  },
+];
+
+const ECOSYSTEM_CARDS = [
+  {
+    to: '/juegos/meowl',
+    icon: 'smart_toy',
+    badge: 'Bot RPG',
+    title: 'Meowl RPG',
+    desc: 'Economía, naciones, inventario y misiones en WhatsApp sincronizados con tu panel web.',
+  },
+  {
+    to: '/catalogos',
+    icon: 'public',
+    badge: 'En vivo',
+    title: 'Catálogos del Mundo',
+    desc: 'Consulta naciones soberanas, mercado negro, tienda VIP, propiedades y subastas abiertas.',
+  },
+  {
+    to: '/sandbox',
+    icon: 'school',
+    badge: 'Laboratorio',
+    title: 'Proyectos ITESS',
+    desc: 'Software indie, emuladores y prototipos académicos con demos y repositorios públicos.',
+  },
+  {
+    to: '/manuales',
+    icon: 'menu_book',
+    badge: 'Guías PDF',
+    title: 'Manuales Técnicos',
+    desc: 'Documentación paso a paso de automatización industrial, entornos Linux y soporte.',
+  },
+];
+
+const HARDWARE_SERVICES = [
+  {
+    icon: 'troubleshoot',
+    title: 'Diagnóstico preciso',
+    desc: 'Detección de fallas de energía, almacenamiento, memoria y sistema operativo en laptops y PCs.',
+  },
+  {
+    icon: 'build',
+    title: 'Mantenimiento preventivo',
+    desc: 'Limpieza profunda, cambio de pasta térmica de alto rendimiento y optimización térmica.',
+  },
+  {
+    icon: 'lan',
+    title: 'Redes e infraestructura',
+    desc: 'Configuración de redes locales, nodos Linux y puesta a punto de estaciones de trabajo.',
+  },
 ];
 
 const Landing = () => {
-  // Lógica de EmailJS
-  const form = useRef(null);
-  const [status, setStatus] = useState('Enviar Mensaje');
-  const [isSending, setIsSending] = useState(false);
+  usePageMeta({
+    title: 'Niklan (niklan.org) — Software Indie, Meowl RPG y Servicios de Hardware',
+    description:
+      'Niklan (niklan.org): software indie, bot Meowl RPG para WhatsApp, manuales técnicos y servicios de diagnóstico, mantenimiento de hardware y redes en Salvatierra, Guanajuato.',
+    canonicalPath: '/',
+  });
 
-  // Lógica de la consola animada
-  const consoleContainerRef = useRef(null);
-  const [logs, setLogs] = useState(() => [MENSAJES_SIMULADOS[0], MENSAJES_SIMULADOS[1]]);
+  const { user } = useAuth();
+  const isAuthenticated = Boolean(user);
+
+  // Hero crossfade state (respeta prefers-reduced-motion)
+  const [activeSlide, setActiveSlide] = useState(0);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   useEffect(() => {
-    let index = 2;
+    const mediaQuery =
+      typeof window !== 'undefined' && window.matchMedia
+        ? window.matchMedia('(prefers-reduced-motion: reduce)')
+        : null;
+
+    if (mediaQuery?.matches) return undefined;
 
     const interval = setInterval(() => {
-      const nuevoMensaje = MENSAJES_SIMULADOS[index % MENSAJES_SIMULADOS.length];
-      setLogs((prevLogs) => [...prevLogs, nuevoMensaje].slice(-15));
-      index++;
-    }, 2000);
+      setActiveSlide((prev) => (prev + 1) % HERO_SLIDES.length);
+    }, 7000);
 
     return () => clearInterval(interval);
   }, []);
 
-  // Auto-scroll únicamente dentro del contenedor de la consola
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      if (consoleContainerRef.current) {
-        consoleContainerRef.current.scrollTo({
-          top: consoleContainerRef.current.scrollHeight,
-          behavior: 'smooth',
-        });
-      }
-    }, 50);
-
-    return () => clearTimeout(timer);
-  }, [logs]);
+  // Lógica intacta de EmailJS
+  const form = useRef(null);
+  const [status, setStatus] = useState('Enviar Mensaje');
+  const [isSending, setIsSending] = useState(false);
 
   const sendEmail = (e) => {
     e.preventDefault();
@@ -85,213 +142,452 @@ const Landing = () => {
   };
 
   return (
-    <main className="flex-grow pt-[80px]">
-      {/* Hero Section */}
-      <section className="relative py-16 md:py-xl px-4 md:px-8 bg-grid flex items-center justify-center min-h-[540px] md:min-h-[614px] border-b border-white/10 overflow-hidden">
-        <div className="absolute inset-0 bg-gradient-to-b from-surface-dim/80 to-surface-dim z-0"></div>
-        <div className="relative z-10 max-w-[1440px] mx-auto text-center flex flex-col items-center gap-md">
-          <span className="font-label-caps text-label-caps text-on-surface-variant uppercase tracking-widest opacity-80">
-            Niklan Web Ecosystem
-          </span>
-          <h1 className="font-h1 text-h1 text-on-surface max-w-3xl leading-tight">
-            Donde el Código Encuentra el Hardware
-          </h1>
-          <p className="font-body-lg text-body-lg text-on-surface-variant max-w-2xl mt-sm">
-            Ingeniería en desarrollo de bots impulsados por IA y soluciones precisas de mantenimiento para equipos de alto rendimiento en Salvatierra.
-          </p>
-          <div className="flex flex-col sm:flex-row gap-4 sm:gap-md mt-lg w-full sm:w-auto justify-center">
-            <Link
-              to="/sandbox"
-              className="bg-secondary-container text-white px-8 py-3 rounded font-label-caps uppercase transition-all duration-300 ease-out hover:bg-on-secondary-fixed hover:-translate-y-1 hover:scale-105 hover:glow-cyan inline-flex items-center justify-center"
+    <div className="min-h-screen bg-portal-bg text-portal-text font-portal-body antialiased selection:bg-portal-accent selection:text-portal-on-accent flex flex-col">
+      {/* =====================================================================
+          NAVBAR MINIMALISTA FIJA (SOLO PARA /)
+         ===================================================================== */}
+      <header className="fixed top-0 inset-x-0 z-50 bg-[#0D0E10]/80 backdrop-blur-md border-b border-white/5">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
+          {/* Logo izquierda */}
+          <Link
+            to="/"
+            className="flex items-center gap-2.5 shrink-0 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-portal-accent"
+          >
+            <span className="w-9 h-9 rounded-lg bg-portal-surface border border-portal-border flex items-center justify-center">
+              <img
+                src="/niklanlogo.png"
+                alt="Logo Niklan"
+                className="h-5 w-auto object-contain"
+              />
+            </span>
+            <span className="font-display font-bold text-lg tracking-wider text-portal-text uppercase">
+              NIKLAN
+            </span>
+          </Link>
+
+          {/* 3 enlaces centrados (escritorio) */}
+          <nav aria-label="Navegación principal" className="hidden md:flex items-center gap-7">
+            <a
+              href="#ecosistema"
+              className="text-sm text-portal-muted hover:text-portal-text transition-colors"
             >
-              Explorar Software
-            </Link>
+              Ecosistema
+            </a>
             <a
               href="#hardware"
-              className="bg-transparent border border-outline text-on-surface px-8 py-3 rounded font-label-caps uppercase transition-all duration-300 ease-out hover:border-tertiary-container hover:text-tertiary-container hover:-translate-y-1 hover:scale-105 hover:glow-copper inline-flex items-center justify-center"
+              className="text-sm text-portal-muted hover:text-portal-text transition-colors"
             >
-              Servicios Técnicos
+              Hardware
             </a>
-          </div>
-        </div>
-      </section>
+            <a
+              href="#contacto"
+              className="text-sm text-portal-muted hover:text-portal-text transition-colors"
+            >
+              Contacto
+            </a>
+          </nav>
 
-      {/* Two-Column Layout (Software vs Hardware) */}
-      <section className="py-16 md:py-xl px-4 md:px-8 max-w-[1440px] mx-auto">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-grid-gutter">
-          {/* Column 1: Software & AI */}
-          <div id="software" className="flex flex-col gap-grid-gutter scroll-mt-24">
-            <div className="flex items-center gap-sm mb-md">
-              <span className="material-symbols-outlined text-primary-fixed">terminal</span>
-              <h2 className="font-h2 text-h2 text-on-surface">Software & AI</h2>
-            </div>
-
+          {/* 2 botones a la derecha (escritorio) */}
+          <div className="hidden md:flex items-center gap-2.5 shrink-0">
             <Link
               to="/juegos/meowl"
-              className="block bg-surface-container-low border border-white/10 rounded-lg p-grid-gutter hover:border-primary-fixed/40 hover:glow-cyan relative overflow-hidden transition-all duration-300 group"
+              className="min-h-[40px] px-4 py-2 rounded-xl bg-portal-surface border border-portal-border hover:border-portal-accent/60 text-portal-text text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
             >
-              <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary-fixed to-transparent opacity-30 group-hover:opacity-70"></div>
-              <div className="flex justify-between items-start gap-2 mb-sm">
-                <h3 className="font-h3 text-h3 text-on-surface group-hover:text-primary-fixed transition-colors">
-                  Ecosistema Meowl & Xio
-                </h3>
-                <span className="bg-primary-fixed/10 text-primary-fixed font-label-caps px-2 py-1 rounded border border-primary-fixed/20 text-xs shrink-0">
-                  Meowl Labs
+              <span>Explorar panel</span>
+            </Link>
+            <Link
+              to={isAuthenticated ? '/perfil' : '/login'}
+              className="min-h-[40px] px-4 py-2 rounded-xl bg-portal-accent text-portal-on-accent font-display text-xs font-bold inline-flex items-center gap-1.5 hover:opacity-90 transition-opacity"
+            >
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                {isAuthenticated ? 'space_dashboard' : 'login'}
+              </span>
+              <span>{isAuthenticated ? 'Ir a mi panel' : 'Iniciar sesión'}</span>
+            </Link>
+          </div>
+
+          {/* Controles compactos móvil */}
+          <div className="flex md:hidden items-center gap-2">
+            <Link
+              to={isAuthenticated ? '/perfil' : '/login'}
+              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-portal-accent text-portal-on-accent font-display text-xs font-bold inline-flex items-center gap-1"
+            >
+              <span>{isAuthenticated ? 'Mi panel' : 'Entrar'}</span>
+            </Link>
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              aria-label={mobileMenuOpen ? 'Cerrar menú' : 'Abrir menú'}
+              aria-expanded={mobileMenuOpen}
+              className="inline-flex items-center justify-center w-9 h-9 rounded-lg bg-portal-surface border border-portal-border text-portal-accent"
+            >
+              <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                {mobileMenuOpen ? 'close' : 'menu'}
+              </span>
+            </button>
+          </div>
+        </div>
+
+        {/* Menú desplegable móvil */}
+        {mobileMenuOpen && (
+          <div className="md:hidden border-t border-white/5 bg-[#0D0E10]/95 backdrop-blur-md px-4 py-4 flex flex-col gap-2">
+            <a
+              href="#ecosistema"
+              onClick={() => setMobileMenuOpen(false)}
+              className="px-3 py-2.5 rounded-xl text-sm text-portal-text hover:bg-portal-surface"
+            >
+              Ecosistema
+            </a>
+            <a
+              href="#hardware"
+              onClick={() => setMobileMenuOpen(false)}
+              className="px-3 py-2.5 rounded-xl text-sm text-portal-text hover:bg-portal-surface"
+            >
+              Hardware
+            </a>
+            <a
+              href="#contacto"
+              onClick={() => setMobileMenuOpen(false)}
+              className="px-3 py-2.5 rounded-xl text-sm text-portal-text hover:bg-portal-surface"
+            >
+              Contacto
+            </a>
+            <div className="pt-2 mt-1 border-t border-portal-border flex flex-col gap-2">
+              <Link
+                to="/juegos/meowl"
+                onClick={() => setMobileMenuOpen(false)}
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-portal-surface border border-portal-border text-portal-text text-sm font-medium inline-flex items-center justify-center gap-2"
+              >
+                <span>Explorar panel</span>
+              </Link>
+              <Link
+                to={isAuthenticated ? '/perfil' : '/login'}
+                onClick={() => setMobileMenuOpen(false)}
+                className="min-h-[42px] px-4 py-2 rounded-xl bg-portal-accent text-portal-on-accent font-display text-sm font-bold inline-flex items-center justify-center gap-2"
+              >
+                <span>{isAuthenticated ? 'Ir a mi panel' : 'Iniciar sesión'}</span>
+              </Link>
+            </div>
+          </div>
+        )}
+      </header>
+
+      <main className="flex-grow basis-auto w-full min-w-0">
+        {/* ===================================================================
+            HERO CON FONDO ROTATIVO DIFUMINADO (CROSSFADE 1000ms / 7s)
+           =================================================================== */}
+        <section className="relative min-h-[560px] sm:min-h-[620px] pt-28 pb-20 px-4 sm:px-6 flex items-center justify-center overflow-hidden">
+          {/* Capas absolutas de fondo rotativo */}
+          <div className="absolute inset-0 z-0 pointer-events-none" aria-hidden="true">
+            {HERO_SLIDES.map((slide, index) => (
+              <img
+                key={slide.src}
+                src={slide.src}
+                alt={slide.alt}
+                className={`absolute inset-0 w-full h-full object-cover blur-[2px] scale-105 transition-opacity duration-1000 ease-in-out ${
+                  index === activeSlide ? 'opacity-100' : 'opacity-0'
+                }`}
+              />
+            ))}
+            {/* Velo oscuro + degradado inferior hacia #0D0E10 */}
+            <div className="absolute inset-0 bg-[#0D0E10]/70" />
+            <div className="absolute inset-x-0 bottom-0 h-44 bg-gradient-to-t from-[#0D0E10] via-[#0D0E10]/85 to-transparent" />
+          </div>
+
+          {/* Contenido del Hero */}
+          <div className="relative z-10 max-w-4xl mx-auto text-center flex flex-col items-center gap-5">
+            <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-portal-surface/80 border border-portal-border backdrop-blur-sm font-portal-mono text-[11px] uppercase tracking-wider text-portal-accent">
+              <span className="w-1.5 h-1.5 rounded-full bg-portal-accent animate-pulse" />
+              Niklan · Salvatierra, Guanajuato
+            </span>
+
+            <h1 className="font-display font-bold text-3xl sm:text-5xl lg:text-[54px] text-portal-text tracking-tight leading-[1.1] max-w-3xl">
+              Software Indie, Meowl RPG y Soporte Técnico de Precisión
+            </h1>
+
+            <p className="text-sm sm:text-base text-portal-text/80 max-w-2xl leading-relaxed">
+              Desarrollo de bots y aplicaciones web, documentación técnica y mantenimiento de
+              hardware reunidos en un solo portal.
+            </p>
+
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 w-full sm:w-auto pt-2">
+              <Link
+                to={isAuthenticated ? '/perfil' : '/login'}
+                className="min-h-[48px] px-7 py-3 rounded-xl bg-portal-accent text-portal-on-accent font-display text-sm font-bold inline-flex items-center justify-center gap-2 hover:opacity-90 transition-opacity"
+              >
+                <span className="material-symbols-outlined text-[19px]" aria-hidden="true">
+                  {isAuthenticated ? 'space_dashboard' : 'login'}
                 </span>
-              </div>
-              <p className="font-body-md text-body-md text-on-surface-variant mb-4 opacity-90">
-                Bots de IA modulares diseñados para automatización de tareas, economía, naciones y resolución de problemas complejos.
-              </p>
-              <div className="inline-flex items-center gap-1.5 text-xs font-label-caps uppercase text-primary-fixed">
-                <span>Explorar Meowl Labs</span>
-                <span className="material-symbols-outlined text-sm group-hover:translate-x-1 transition-transform">
+                <span>{isAuthenticated ? 'Ir a mi panel' : 'Iniciar sesión'}</span>
+              </Link>
+
+              <Link
+                to="/juegos/meowl"
+                className="min-h-[48px] px-7 py-3 rounded-xl bg-portal-surface/80 backdrop-blur-sm border border-portal-border hover:border-portal-accent text-portal-text font-display text-sm font-bold inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                <span>Explorar panel</span>
+                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
                   arrow_forward
                 </span>
-              </div>
-            </Link>
-
-            <div className="bg-surface-container-low border border-white/10 rounded-lg p-grid-gutter hover:border-primary-fixed/30 hover:glow-cyan relative overflow-hidden transition-all duration-300 group">
-              <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary-fixed to-transparent opacity-30 group-hover:opacity-70"></div>
-              <div className="flex justify-between items-start gap-2 mb-sm">
-                <h3 className="font-h3 text-h3 text-on-surface">Arquitectura Linux</h3>
-                <span className="bg-primary-fixed/10 text-primary-fixed font-label-caps px-2 py-1 rounded border border-primary-fixed/20 text-xs shrink-0">
-                  Activo
-                </span>
-              </div>
-              <p className="font-body-md text-body-md text-on-surface-variant mb-md opacity-90">
-                Despliegues robustos usando PM2 en entornos Linux para garantizar un tiempo de actividad continuo de los servicios.
-              </p>
+              </Link>
             </div>
 
-            {/* Terminal Simulator */}
-            <div className="bg-surface-container-lowest border border-zinc-800 rounded-lg p-sm font-mono text-xs text-on-surface-variant overflow-hidden mt-auto shadow-inner h-[180px] flex flex-col relative">
-              <div className="flex gap-2 mb-2 border-b border-zinc-800 pb-2 sticky top-0 bg-surface-container-lowest z-10 shrink-0">
-                <div className="w-3 h-3 rounded-full bg-error"></div>
-                <div className="w-3 h-3 rounded-full bg-tertiary-fixed-dim"></div>
-                <div className="w-3 h-3 rounded-full bg-primary-fixed"></div>
-                <span className="ml-auto text-[10px] text-zinc-600 opacity-70">
-                  Meowl_Console // Live
-                </span>
-              </div>
-
-              <div
-                ref={consoleContainerRef}
-                className="flex flex-col gap-1 overflow-y-auto overflow-x-auto flex-grow pb-2 scroll-smooth"
-              >
-                {logs.map((log, index) => (
-                  <code key={index} className={`whitespace-nowrap ${log.color}`}>
-                    {log.text}
-                  </code>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          {/* Column 2: Hardware Services */}
-          <div id="hardware" className="flex flex-col gap-grid-gutter scroll-mt-24">
-            <div className="flex items-center gap-sm mb-md">
-              <span className="material-symbols-outlined text-tertiary-container">memory</span>
-              <h2 className="font-h2 text-h2 text-on-surface">Servicios de Hardware</h2>
-            </div>
-
-            <div className="bg-surface-container-low border border-white/10 rounded-lg p-grid-gutter hover:border-tertiary-container/30 hover:glow-copper relative overflow-hidden transition-all duration-300 group">
-              <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-tertiary-container to-transparent opacity-30 group-hover:opacity-70"></div>
-              <div className="flex justify-between items-start gap-2 mb-sm">
-                <h3 className="font-h3 text-h3 text-on-surface">Mantenimiento de Laptops</h3>
-                <span className="bg-zinc-800 text-on-surface font-label-caps px-2 py-1 rounded border border-zinc-700 text-xs shrink-0">
-                  Salvatierra
-                </span>
-              </div>
-              <p className="font-body-md text-body-md text-on-surface-variant mb-md opacity-90">
-                Limpieza profunda, cambio de pasta térmica de alto rendimiento y diagnósticos avanzados para estaciones de trabajo.
-              </p>
-            </div>
-
-            <div className="bg-surface-container-low border border-white/10 rounded-lg p-grid-gutter hover:border-tertiary-container/30 hover:glow-copper relative overflow-hidden transition-all duration-300 group">
-              <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-tertiary-container to-transparent opacity-30 group-hover:opacity-70"></div>
-              <div className="flex justify-between items-start gap-2 mb-sm">
-                <h3 className="font-h3 text-h3 text-on-surface">Reparación de Móviles</h3>
-                <span className="bg-zinc-800 text-on-surface font-label-caps px-2 py-1 rounded border border-zinc-700 text-xs shrink-0">
-                  Local
-                </span>
-              </div>
-              <p className="font-body-md text-body-md text-on-surface-variant mb-md opacity-90">
-                Sustitución de baterías, cambios de sistema operativo y solución a problemas críticos de hardware en smartphones.
-              </p>
-            </div>
-
-            {/* Stats Banner */}
-            <div className="group bg-surface-container-lowest border border-zinc-800 rounded-lg p-grid-gutter flex items-center justify-center min-h-[150px] relative mt-auto overflow-hidden">
-              <div className="absolute inset-0 flex items-end justify-between px-4 pb-4 opacity-10 group-hover:opacity-30 transition-opacity duration-500">
-                <div className="w-1 h-8 bg-tertiary-container"></div>
-                <div className="w-1 h-12 bg-tertiary-container"></div>
-                <div className="w-1 h-6 bg-tertiary-container"></div>
-                <div className="w-1 h-16 bg-tertiary-container"></div>
-                <div className="w-1 h-10 bg-tertiary-container"></div>
-                <div className="w-1 h-14 bg-tertiary-container"></div>
-                <div className="w-1 h-20 bg-tertiary-container"></div>
-                <div className="w-1 h-8 bg-tertiary-container"></div>
-              </div>
-              <div className="z-10 flex flex-col items-center">
-                <span className="font-h3 text-h3 text-tertiary-container">Especialista TIC</span>
-                <span className="font-label-caps text-label-caps text-on-surface-variant opacity-80 uppercase mt-2">
-                  Atención Garantizada
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Contact Section */}
-      <section
-        id="contacto"
-        className="py-16 md:py-xl px-4 md:px-8 bg-surface-container border-t border-white/10 scroll-mt-20"
-      >
-        <div className="max-w-2xl mx-auto text-center">
-          <h2 className="font-h2 text-h2 text-on-surface mb-md">Contáctanos</h2>
-          <p className="font-body-md text-body-md text-on-surface-variant mb-lg max-w-lg mx-auto opacity-90">
-            Inicia una consulta para desarrollo de software o solicita un diagnóstico de hardware.
-          </p>
-
-          <form ref={form} onSubmit={sendEmail} className="flex flex-col gap-6 text-left mt-8">
-            <input
-              className="w-full bg-white/5 border-0 border-b-2 border-white/20 text-white px-4 py-3 focus:ring-0 focus:border-primary-fixed focus:bg-white/10 transition-all placeholder:text-zinc-500 outline-none rounded-t-md"
-              placeholder="Nombre completo"
-              type="text"
-              name="user_name"
-              required
-            />
-            <input
-              className="w-full bg-white/5 border-0 border-b-2 border-white/20 text-white px-4 py-3 focus:ring-0 focus:border-primary-fixed focus:bg-white/10 transition-all placeholder:text-zinc-500 outline-none rounded-t-md"
-              placeholder="Correo Electrónico"
-              type="email"
-              name="user_email"
-              required
-            />
-            <textarea
-              className="w-full bg-white/5 border-0 border-b-2 border-white/20 text-white px-4 py-3 focus:ring-0 focus:border-primary-fixed focus:bg-white/10 transition-all placeholder:text-zinc-500 outline-none resize-none rounded-t-md"
-              placeholder="Describe tu proyecto o problema técnico"
-              name="message"
-              rows="4"
-              required
-            ></textarea>
-
-            <button
-              className={`mt-4 bg-primary-fixed/10 border border-primary-fixed/50 text-primary-fixed px-8 py-3 rounded font-label-caps uppercase transition-all duration-300 self-start font-bold tracking-widest ${
-                isSending
-                  ? 'opacity-60 cursor-not-allowed'
-                  : 'hover:bg-primary-fixed hover:text-surface-dim hover:-translate-y-1 hover:shadow-[0_0_15px_rgba(0,240,255,0.4)]'
-              }`}
-              type="submit"
-              disabled={isSending}
+            {/* Indicadores discretos del slide activo */}
+            <div
+              className="flex items-center gap-2 pt-5"
+              role="group"
+              aria-label="Cambiar vista de fondo"
             >
-              {status}
-            </button>
-          </form>
-        </div>
-      </section>
-    </main>
+              {HERO_SLIDES.map((slide, index) => {
+                const isCurrent = index === activeSlide;
+                return (
+                  <button
+                    key={slide.src}
+                    type="button"
+                    onClick={() => setActiveSlide(index)}
+                    aria-label={`Ver fondo: ${slide.label}`}
+                    aria-pressed={isCurrent}
+                    className={`h-1.5 rounded-full transition-all duration-300 ${
+                      isCurrent
+                        ? 'w-7 bg-portal-accent'
+                        : 'w-2 bg-white/30 hover:bg-white/55'
+                    }`}
+                  />
+                );
+              })}
+              <span className="ml-2 font-portal-mono text-[10px] uppercase tracking-wider text-portal-muted hidden sm:inline">
+                {HERO_SLIDES[activeSlide].label}
+              </span>
+            </div>
+          </div>
+        </section>
+
+        {/* ===================================================================
+            SECCIÓN ECOSISTEMA (TARJETAS PORTAL-* CON ENLACE DIRECTO AL PANEL)
+           =================================================================== */}
+        <section
+          id="ecosistema"
+          className="h-auto min-w-0 py-14 sm:py-16 px-4 sm:px-6 max-w-6xl mx-auto scroll-mt-20"
+        >
+          <div id="software" className="scroll-mt-24" />
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+            <div className="flex flex-col gap-1.5">
+              <span className="font-portal-mono text-[11px] uppercase tracking-wider text-portal-accent">
+                Ecosistema Digital
+              </span>
+              <h2 className="font-display font-bold text-2xl sm:text-3xl text-portal-text">
+                Entra directo al panel de Niklan
+              </h2>
+            </div>
+            <Link
+              to="/juegos/meowl"
+              className="text-xs font-medium text-portal-accent hover:underline inline-flex items-center gap-1 w-fit"
+            >
+              <span>Abrir portal completo</span>
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                chevron_right
+              </span>
+            </Link>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            {ECOSYSTEM_CARDS.map((card) => (
+              <Link
+                key={card.to}
+                to={card.to}
+                className="h-auto min-w-0 bg-portal-surface border border-portal-border hover:border-portal-accent/60 rounded-2xl p-5 flex flex-col gap-3 transition-colors group"
+              >
+                <div className="flex items-center justify-between gap-2">
+                  <span className="w-10 h-10 rounded-xl bg-portal-inner border border-portal-inner-border text-portal-accent flex items-center justify-center shrink-0">
+                    <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                      {card.icon}
+                    </span>
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full bg-portal-inner border border-portal-inner-border font-portal-mono text-[10px] uppercase tracking-wider text-portal-muted">
+                    {card.badge}
+                  </span>
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <h3 className="font-display font-bold text-base text-portal-text group-hover:text-portal-accent transition-colors">
+                    {card.title}
+                  </h3>
+                  <p className="text-xs text-portal-muted leading-relaxed">{card.desc}</p>
+                </div>
+
+                <div className="pt-1 inline-flex items-center gap-1 text-xs font-medium text-portal-accent">
+                  <span>Abrir</span>
+                  <span
+                    className="material-symbols-outlined text-[16px] group-hover:translate-x-0.5 transition-transform"
+                    aria-hidden="true"
+                  >
+                    arrow_forward
+                  </span>
+                </div>
+              </Link>
+            ))}
+          </div>
+        </section>
+
+        {/* ===================================================================
+            TERMINAL DE TELEMETRÍA REAL EN VIVO
+           =================================================================== */}
+        <section className="h-auto min-w-0 pb-14 sm:pb-16 px-4 sm:px-6 max-w-6xl mx-auto">
+          <div className="flex flex-col gap-1.5 mb-5">
+            <span className="font-portal-mono text-[11px] uppercase tracking-wider text-portal-accent">
+              Estado de Infraestructura
+            </span>
+            <h2 className="font-display font-bold text-xl sm:text-2xl text-portal-text">
+              Telemetría en vivo de Meowl
+            </h2>
+          </div>
+
+          <LiveTelemetryTerminal />
+        </section>
+
+        {/* ===================================================================
+            SECCIÓN HARDWARE EN SALVATIERRA
+           =================================================================== */}
+        <section
+          id="hardware"
+          className="h-auto min-w-0 py-14 sm:py-16 px-4 sm:px-6 max-w-6xl mx-auto border-t border-portal-border scroll-mt-20"
+        >
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8">
+            <div className="flex flex-col gap-1.5">
+              <span className="font-portal-mono text-[11px] uppercase tracking-wider text-portal-accent">
+                Soporte Local · Salvatierra, Gto.
+              </span>
+              <h2 className="font-display font-bold text-2xl sm:text-3xl text-portal-text">
+                Servicios de Hardware
+              </h2>
+            </div>
+            <a
+              href="#contacto"
+              className="min-h-[40px] px-4 py-2 rounded-xl bg-portal-surface border border-portal-border hover:border-portal-accent text-portal-text text-xs font-medium inline-flex items-center gap-1.5 w-fit transition-colors"
+            >
+              <span className="material-symbols-outlined text-[16px] text-portal-accent" aria-hidden="true">
+                support_agent
+              </span>
+              <span>Solicitar diagnóstico</span>
+            </a>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {HARDWARE_SERVICES.map((service) => (
+              <div
+                key={service.title}
+                className="h-auto min-w-0 bg-portal-surface border border-portal-border rounded-2xl p-5 flex flex-col gap-3"
+              >
+                <span className="w-10 h-10 rounded-xl bg-portal-inner border border-portal-inner-border text-portal-accent flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined text-[20px]" aria-hidden="true">
+                    {service.icon}
+                  </span>
+                </span>
+                <div className="flex flex-col gap-1.5">
+                  <h3 className="font-display font-bold text-base text-portal-text">
+                    {service.title}
+                  </h3>
+                  <p className="text-xs text-portal-muted leading-relaxed">{service.desc}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {/* ===================================================================
+            SECCIÓN CONTÁCTANOS (EMAILJS 100% INTACTO, ESTILO PORTAL-*)
+           =================================================================== */}
+        <section
+          id="contacto"
+          className="h-auto min-w-0 py-14 sm:py-16 px-4 sm:px-6 border-t border-portal-border bg-portal-sidebar/40 scroll-mt-20"
+        >
+          <div className="max-w-2xl mx-auto">
+            <div className="flex flex-col gap-1.5 text-center mb-8">
+              <span className="font-portal-mono text-[11px] uppercase tracking-wider text-portal-accent">
+                Contacto Directo
+              </span>
+              <h2 className="font-display font-bold text-2xl sm:text-3xl text-portal-text">
+                Contáctanos
+              </h2>
+              <p className="text-sm text-portal-muted max-w-lg mx-auto">
+                Inicia una consulta para desarrollo de software o solicita un diagnóstico de
+                hardware en Salvatierra.
+              </p>
+            </div>
+
+            <div className="h-auto min-w-0 bg-portal-surface border border-portal-border rounded-2xl p-5 sm:p-7">
+              <form ref={form} onSubmit={sendEmail} className="flex flex-col gap-4">
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="contact-name"
+                    className="font-portal-mono text-[11px] uppercase tracking-wider text-portal-muted"
+                  >
+                    Nombre completo
+                  </label>
+                  <input
+                    id="contact-name"
+                    className="w-full min-h-[44px] bg-portal-inner border border-portal-inner-border rounded-xl px-4 py-2.5 text-sm text-portal-text placeholder:text-portal-muted/70 focus:outline-none focus:border-portal-accent transition-colors"
+                    placeholder="Tu nombre"
+                    type="text"
+                    name="user_name"
+                    required
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="contact-email"
+                    className="font-portal-mono text-[11px] uppercase tracking-wider text-portal-muted"
+                  >
+                    Correo electrónico
+                  </label>
+                  <input
+                    id="contact-email"
+                    className="w-full min-h-[44px] bg-portal-inner border border-portal-inner-border rounded-xl px-4 py-2.5 text-sm text-portal-text placeholder:text-portal-muted/70 focus:outline-none focus:border-portal-accent transition-colors"
+                    placeholder="nombre@ejemplo.com"
+                    type="email"
+                    name="user_email"
+                    required
+                  />
+                </div>
+
+                <div className="flex flex-col gap-1.5">
+                  <label
+                    htmlFor="contact-message"
+                    className="font-portal-mono text-[11px] uppercase tracking-wider text-portal-muted"
+                  >
+                    Mensaje
+                  </label>
+                  <textarea
+                    id="contact-message"
+                    className="w-full bg-portal-inner border border-portal-inner-border rounded-xl px-4 py-3 text-sm text-portal-text placeholder:text-portal-muted/70 focus:outline-none focus:border-portal-accent transition-colors resize-none"
+                    placeholder="Describe tu proyecto o problema técnico"
+                    name="message"
+                    rows="4"
+                    required
+                  />
+                </div>
+
+                <button
+                  className={`mt-2 min-h-[46px] px-6 py-2.5 rounded-xl bg-portal-accent text-portal-on-accent font-display text-sm font-bold inline-flex items-center justify-center gap-2 transition-opacity self-start ${
+                    isSending ? 'opacity-60 cursor-not-allowed' : 'hover:opacity-90'
+                  }`}
+                  type="submit"
+                  disabled={isSending}
+                >
+                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                    send
+                  </span>
+                  <span>{status}</span>
+                </button>
+              </form>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <Footer />
+    </div>
   );
 };
 

@@ -1,8 +1,16 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { manuales } from '../manualesData';
+import { usePageMeta } from '../hooks/usePageMeta';
 
 const Manuales = () => {
+  usePageMeta({
+    title: 'Manuales Técnicos y Guías PDF — Niklan (niklan.org)',
+    description:
+      'Repositorio de manuales técnicos, guías de instalación, automatización industrial y procedimientos Linux de Niklan.',
+    canonicalPath: '/manuales',
+  });
+
   const [searchTerm, setSearchTerm] = useState('');
   const [selectedCategory, setSelectedCategory] = useState('Todos');
 
@@ -21,7 +29,7 @@ const Manuales = () => {
   });
 
   return (
-    <div className="min-h-screen bg-surface-dim pt-28 md:pt-32 px-4 md:px-8 pb-20 bg-grid">
+    <div className="h-auto min-w-0 py-6 lg:py-8 px-4 sm:px-6 lg:px-8">
       <div className="max-w-[1440px] mx-auto">
         {/* Header de la Sección */}
         <header className="mb-12">

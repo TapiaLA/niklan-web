@@ -24,7 +24,7 @@ const ManualDetail = () => {
 
   if (!manual) {
     return (
-      <div className="min-h-screen bg-surface-dim pt-36 px-6 text-center">
+      <div className="h-auto min-w-0 py-16 px-4 sm:px-6 text-center">
         <div className="max-w-md mx-auto bg-surface-container-low border border-white/10 rounded-2xl p-8">
           <span className="material-symbols-outlined text-5xl text-error mb-4">error_outline</span>
           <h2 className="text-2xl font-bold text-white mb-2">Manual no encontrado</h2>
@@ -44,7 +44,7 @@ const ManualDetail = () => {
   }
 
   return (
-    <div className="min-h-screen bg-surface-dim pt-28 md:pt-32 pb-24 px-4 md:px-8 bg-grid">
+    <div className="h-auto min-w-0 py-6 lg:py-8 px-4 sm:px-6 lg:px-8">
       <div className="max-w-[1280px] mx-auto">
         {/* Navegación y Breadcrumb */}
         <div className="mb-8 flex items-center justify-between flex-wrap gap-4">
@@ -407,7 +407,7 @@ const ManualDetail = () => {
           </div>
 
           {/* Requisitos de Sistema / Especificaciones */}
-          <div className="bg-surface-container-low border border-white/10 rounded-xl p-6 flex flex-col justify-between">
+          <div className="h-auto min-w-0 bg-surface-container-low border border-white/10 rounded-xl p-6 flex flex-col gap-6">
             <div>
               <h2 className="text-lg font-bold text-white flex items-center gap-2 mb-4">
                 <span className="material-symbols-outlined text-primary-fixed">

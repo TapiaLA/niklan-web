@@ -1,0 +1,7 @@
+User-agent: *
+Allow: /
+Disallow: /login
+Disallow: /profile
+Disallow: /success
+
+Sitemap: https://niklan.org/sitemap.xml

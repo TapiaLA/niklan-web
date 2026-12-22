@@ -1,7 +1,15 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
+import { usePageMeta } from '../hooks/usePageMeta';
 
 const Arts = () => {
+  usePageMeta({
+    title: 'Niklan Arts Gallery — Ingeniería Visual y Diseños Steam (niklan.org)',
+    description:
+      'Galería de arte digital, animaciones y assets visuales de Niklan Arts para perfiles de Steam y ecosistemas digitales.',
+    canonicalPath: '/arts',
+  });
+
   const [selectedImage, setSelectedImage] = useState(null);
   const closeModal = () => setSelectedImage(null);
 
@@ -17,12 +25,9 @@ const Arts = () => {
   }, [selectedImage]);
 
   return (
-    <div className="min-h-screen bg-[#0d1117] pt-[100px] pb-20 relative overflow-hidden flex flex-col">
-      {/* Fondo tecnológico sutil */}
-      <div className="absolute inset-0 bg-grid opacity-10 pointer-events-none"></div>
-
+    <div className="h-auto min-w-0 py-6 lg:py-8 relative overflow-hidden flex flex-col">
       {/* --- CONTENIDO PRINCIPAL --- */}
-      <main className="relative z-10 flex-grow max-w-6xl mx-auto px-4 md:px-8 w-full">
+      <div className="relative z-10 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
         {/* Encabezado Galería */}
         <div className="text-center mb-10 md:mb-16">
           <h1 className="font-h1 text-4xl md:text-5xl text-white mb-4 tracking-wider drop-shadow-[0_0_15px_rgba(255,255,255,0.2)]">
@@ -251,7 +256,7 @@ const Arts = () => {
             </div>
           </div>
         </section>
-      </main>
+      </div>
 
       {/* --- EL VISOR MODAL --- */}
       {selectedImage && (

@@ -43,33 +43,27 @@ function App() {
       <Router>
         <ScrollToTop />
         <Routes>
-          {/* Portal Meowl con App Shell responsivo aislado */}
+          {/* Home minimalista independiente con su propia navbar fija */}
+          <Route path="/" element={<Landing />} />
+
+          {/* Panel unificado Niklan & Meowl con App Shell responsivo */}
           <Route element={<MeowlAppShell />}>
             <Route path="/juegos/meowl" element={<MeowlHub />} />
             <Route path="/catalogos" element={<Catalogos />} />
             <Route path="/help" element={<Help />} />
             <Route path="/perfil" element={<Perfil />} />
-          </Route>
-
-          {/* Resto del ecosistema Niklan (conserva Navbar + Footer intactos) */}
-          <Route element={<PublicSiteLayout />}>
-            <Route path="/" element={<Landing />} />
             <Route path="/sandbox" element={<Sandbox />} />
             <Route path="/sandbox/:projectId" element={<ProjectDetail />} />
-
-            {/* Rutas de Manuales Técnicos */}
             <Route path="/manuales" element={<Manuales />} />
             <Route path="/manuales/:manualId" element={<ManualDetail />} />
-
-            {/* Acceso Niklan (pantalla limpia intacta) */}
-            <Route path="/login" element={<Login />} />
-
-            {/* Catálogo de Juegos */}
             <Route path="/juegos" element={<Juegos />} />
-
-            {/* Rutas del Ecosistema Niklan Arts */}
             <Route path="/arts" element={<Arts />} />
             <Route path="/profile" element={<Profile />} />
+          </Route>
+
+          {/* Páginas públicas independientes (acceso, legales y confirmación) */}
+          <Route element={<PublicSiteLayout />}>
+            <Route path="/login" element={<Login />} />
             <Route path="/privacy" element={<Privacy />} />
             <Route path="/terms" element={<Terms />} />
             <Route path="/success" element={<Success />} />

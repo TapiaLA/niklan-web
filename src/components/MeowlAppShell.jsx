@@ -3,26 +3,29 @@ import { Link, Outlet, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/authContext';
 
 const MEOWL_APP_NAV = [
-  { to: '/juegos/meowl', label: 'Meowl', mobileLabel: 'Meowl', icon: 'smart_toy' },
+  { to: '/juegos/meowl', label: 'Hub', mobileLabel: 'Meowl', icon: 'smart_toy' },
   { to: '/catalogos', label: 'Catálogos', mobileLabel: 'Mundo', icon: 'public' },
   { to: '/help', label: 'Comandos', mobileLabel: 'Comandos', icon: 'terminal' },
-  { to: '/perfil', label: 'Perfil', mobileLabel: 'Perfil', icon: 'person' },
+  { to: '/perfil', label: 'Mi Perfil', mobileLabel: 'Perfil', icon: 'person' },
 ];
 
 const ECOSYSTEM_NAV = [
-  { to: '/#software', label: 'Software', icon: 'code' },
-  { to: '/#hardware', label: 'Hardware', icon: 'memory' },
-  { to: '/juegos', label: 'Juegos', icon: 'sports_esports' },
-  { to: '/sandbox', label: 'Proyectos ITESS', icon: 'school' },
+  { to: '/sandbox', label: 'Proyectos', icon: 'school' },
   { to: '/manuales', label: 'Manuales', icon: 'menu_book' },
   { to: '/arts', label: 'Galería', icon: 'photo_library' },
-  { to: '/profile', label: 'Adquisiciones', icon: 'shopping_bag', authOnly: true },
-  { to: '/#contacto', label: 'Contacto', icon: 'mail' },
 ];
+
+const isPathActive = (pathname, target) => {
+  if (pathname === target) return true;
+  if (target === '/sandbox' || target === '/manuales') {
+    return pathname.startsWith(`${target}/`);
+  }
+  return false;
+};
 
 const MeowlAppShell = () => {
   const { pathname } = useLocation();
-  const { session, user, signOut } = useAuth();
+  const { user, signOut } = useAuth();
   const [isDrawerOpen, setIsDrawerOpen] = useState(false);
 
   const userDisplayName =
@@ -31,7 +34,7 @@ const MeowlAppShell = () => {
     user?.email?.split('@')[0] ||
     'Jugador';
 
-  const visibleEcosystemNav = ECOSYSTEM_NAV.filter((item) => !item.authOnly || Boolean(session));
+  const visibleEcosystemNav = ECOSYSTEM_NAV;
 
   // Cierre del drawer móvil con Escape y bloqueo de scroll mientras está abierto
   useEffect(() => {
@@ -148,24 +151,45 @@ const MeowlAppShell = () => {
                 ECOSISTEMA
               </span>
               <ul className="flex flex-col gap-0.5 px-2">
-                {visibleEcosystemNav.map((item) => (
-                  <li key={item.to}>
-                    <Link
-                      to={item.to}
-                      title={item.label}
-                      className="h-10 rounded-xl px-1 flex items-center gap-2.5 text-portal-muted hover:text-portal-text hover:bg-portal-surface/80 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-portal-accent"
-                    >
-                      <span className="w-10 h-10 shrink-0 flex items-center justify-center">
-                        <span className="material-symbols-outlined text-[19px]" aria-hidden="true">
-                          {item.icon}
-                        </span>
-                      </span>
-                      <span className="text-[13px] whitespace-nowrap opacity-0 group-hover/sidebar:opacity-100 group-focus-within/sidebar:opacity-100 transition-opacity duration-150">
-                        {item.label}
-                      </span>
-                    </Link>
-                  </li>
-                ))}
+                {visibleEcosystemNav.map((item) => {
+                  const isActive = isPathActive(pathname, item.to);
+                  return (
+                    <li key={item.to}>
+                      <Link
+                        to={item.to}
+                        title={item.label}
+                        aria-current={isActive ? 'page' : undefined}
+                        className={`h-10 rounded-xl px-1 flex items-center justify-between border transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-portal-accent ${
+                          isActive
+                            ? 'bg-portal-surface border-portal-border text-portal-accent'
+                            : 'border-transparent text-portal-muted hover:text-portal-text hover:bg-portal-surface/80'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="w-10 h-10 shrink-0 flex items-center justify-center">
+                            <span
+                              className={`material-symbols-outlined text-[19px] ${
+                                isActive ? 'material-symbol-filled' : ''
+                              }`}
+                              aria-hidden="true"
+                            >
+                              {item.icon}
+                            </span>
+                          </span>
+                          <span className="text-[13px] whitespace-nowrap opacity-0 group-hover/sidebar:opacity-100 group-focus-within/sidebar:opacity-100 transition-opacity duration-150">
+                            {item.label}
+                          </span>
+                        </div>
+                        {isActive && (
+                          <span
+                            className="w-1.5 h-1.5 rounded-full bg-portal-accent mr-2.5 shrink-0 opacity-0 group-hover/sidebar:opacity-100 group-focus-within/sidebar:opacity-100 transition-opacity duration-150"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </Link>
+                    </li>
+                  );
+                })}
               </ul>
             </nav>
           </div>
@@ -335,23 +359,33 @@ const MeowlAppShell = () => {
                   ECOSISTEMA
                 </span>
                 <ul className="flex flex-col gap-1">
-                  {visibleEcosystemNav.map((item) => (
-                    <li key={item.to}>
-                      <Link
-                        to={item.to}
-                        onClick={closeDrawer}
-                        className="flex items-center gap-3 px-3 py-2.5 rounded-xl text-portal-text hover:bg-portal-inner transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-portal-accent"
-                      >
-                        <span
-                          className="material-symbols-outlined text-[19px] text-portal-muted"
-                          aria-hidden="true"
+                  {visibleEcosystemNav.map((item) => {
+                    const isActive = isPathActive(pathname, item.to);
+                    return (
+                      <li key={item.to}>
+                        <Link
+                          to={item.to}
+                          onClick={closeDrawer}
+                          aria-current={isActive ? 'page' : undefined}
+                          className={`flex items-center gap-3 px-3 py-2.5 rounded-xl border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-portal-accent ${
+                            isActive
+                              ? 'bg-portal-inner border-portal-border text-portal-accent'
+                              : 'border-transparent text-portal-text hover:bg-portal-inner'
+                          }`}
                         >
-                          {item.icon}
-                        </span>
-                        <span className="text-sm font-medium">{item.label}</span>
-                      </Link>
-                    </li>
-                  ))}
+                          <span
+                            className={`material-symbols-outlined text-[19px] ${
+                              isActive ? 'text-portal-accent material-symbol-filled' : 'text-portal-muted'
+                            }`}
+                            aria-hidden="true"
+                          >
+                            {item.icon}
+                          </span>
+                          <span className="text-sm font-medium">{item.label}</span>
+                        </Link>
+                      </li>
+                    );
+                  })}
                 </ul>
               </nav>
             </div>

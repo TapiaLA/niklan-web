@@ -3,6 +3,7 @@ import { Link, Navigate, useLocation } from 'react-router-dom';
 import { MEOWL_CATEGORIES, MEOWL_COMMANDS } from '../data/meowlCommands';
 import { useAuth } from '../context/authContext';
 import { getVinculacionEstado } from '../services/meowlApi';
+import { usePageMeta } from '../hooks/usePageMeta';
 
 const MEOWL_GROUP_URL =
   import.meta.env.VITE_MEOWL_GROUP_URL ||
@@ -15,6 +16,13 @@ const CATALOG_HIGHLIGHTS = [
 ];
 
 const MeowlHub = () => {
+  usePageMeta({
+    title: 'Meowl RPG · Hub del Ecosistema — Niklan (niklan.org)',
+    description:
+      'Portal oficial de Meowl RPG en WhatsApp: únete al grupo, consulta el estado del servidor y accede a catálogos, comandos y tu perfil.',
+    canonicalPath: '/juegos/meowl',
+  });
+
   const { hash } = useLocation();
   const { session, user, loading: authLoading } = useAuth();
   const [serverState, setServerState] = useState(null); // 'online' | 'offline' | null

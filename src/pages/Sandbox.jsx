@@ -1,9 +1,17 @@
 import { Link } from 'react-router-dom';
 import { proyectos } from '../proyectosData';
+import { usePageMeta } from '../hooks/usePageMeta';
 
 const Sandbox = () => {
+  usePageMeta({
+    title: 'Proyectos ITESS · Sandbox — Niklan (niklan.org)',
+    description:
+      'Laboratorio de experimentación técnica de Niklan: proyectos académicos ITESS, software indie, emuladores y prototipos.',
+    canonicalPath: '/sandbox',
+  });
+
   return (
-    <div className="min-h-screen bg-surface-dim pt-28 md:pt-32 px-4 md:px-8 pb-20">
+    <div className="h-auto min-w-0 py-6 lg:py-8 px-4 sm:px-6 lg:px-8">
       <div className="max-w-[1440px] mx-auto">
         <header className="mb-12">
           <Link to="/" className="text-primary-fixed hover:text-white flex items-center gap-2 mb-4 transition-colors w-fit">

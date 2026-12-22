@@ -1,5 +1,6 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { getMeowlCatalogos, MeowlApiError } from '../services/meowlApi';
+import { usePageMeta } from '../hooks/usePageMeta';
 
 const intFormatter = new Intl.NumberFormat('es-MX');
 const decFormatter = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 });
@@ -139,6 +140,13 @@ const EmptyBox = ({ icon, title, subtitle }) => (
 );
 
 const Catalogos = () => {
+  usePageMeta({
+    title: 'Catálogos del Mundo · Meowl RPG — Niklan (niklan.org)',
+    description:
+      'Consulta en vivo las naciones, tiendas VIP, mercado negro, Luck Royale, automotriz, propiedades e infraestructura y subastas de Meowl RPG.',
+    canonicalPath: '/catalogos',
+  });
+
   const [activeTab, setActiveTab] = useState('naciones');
   const [reloadTick, setReloadTick] = useState(0);
   const [state, setState] = useState({

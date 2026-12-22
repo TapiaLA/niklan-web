@@ -5,8 +5,16 @@ import { getMeowlPerfil, MeowlApiError } from '../services/meowlApi';
 import VincularWhatsAppCard from '../components/VincularWhatsAppCard';
 import MeowlPerfilDashboard from '../components/MeowlPerfilDashboard';
 import SeguridadCuentaCard from '../components/SeguridadCuentaCard';
+import { usePageMeta } from '../hooks/usePageMeta';
 
 const Perfil = () => {
+  usePageMeta({
+    title: 'Mi Perfil · Portal Meowl — Niklan (niklan.org)',
+    description:
+      'Gestiona tu cuenta Niklan ID, vinculación de WhatsApp, seguridad y progreso en vivo dentro de Meowl RPG.',
+    canonicalPath: '/perfil',
+  });
+
   const navigate = useNavigate();
   const { session, user, loading: authLoading, signOut } = useAuth();
   const accessToken = session?.access_token ?? null;

@@ -138,3 +138,14 @@ export const getMeowlCatalogos = () =>
     method: 'GET',
     requireAuth: false,
   });
+
+export const getMeowlHealth = async () => {
+  const startedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const data = await requestMeowlApi('/api/health', {
+    method: 'GET',
+    requireAuth: false,
+  });
+  const endedAt = typeof performance !== 'undefined' ? performance.now() : Date.now();
+  const latencyMs = Math.max(1, Math.round(endedAt - startedAt));
+  return { ok: true, latencyMs, data };
+};

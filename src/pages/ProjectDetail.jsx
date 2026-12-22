@@ -6,11 +6,11 @@ const ProjectDetail = () => {
   const proyecto = proyectos.find((p) => p.id === projectId);
 
   if (!proyecto) {
-    return <div className="text-white pt-32 pb-20 text-center">Proyecto no encontrado</div>;
+    return <div className="text-white py-16 text-center">Proyecto no encontrado</div>;
   }
 
   return (
-    <div className="min-h-screen bg-surface-dim pt-28 md:pt-32 pb-20 px-4 md:px-8">
+    <div className="h-auto min-w-0 py-6 lg:py-8 px-4 sm:px-6 lg:px-8">
       <div className="max-w-[1200px] mx-auto grid grid-cols-1 md:grid-cols-2 gap-10 md:gap-12">
         {/* Lado Izquierdo: Imagen / Visual */}
         <div className="bg-surface-container-low border border-white/10 rounded-2xl aspect-video flex items-center justify-center overflow-hidden shadow-[0_0_25px_rgba(0,240,255,0.08)]">

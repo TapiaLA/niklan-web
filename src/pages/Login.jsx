@@ -1,9 +1,18 @@
 import { useState } from 'react';
-import { Link, Navigate, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/authContext';
+
+const resolveReturnPath = (from) => {
+  if (typeof from === 'string' && from.startsWith('/') && !from.startsWith('//') && from !== '/login') {
+    return from;
+  }
+  return '/perfil';
+};
 
 const Login = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+  const redirectTarget = resolveReturnPath(location.state?.from);
   const {
     user,
     loading: authLoading,
@@ -23,7 +32,7 @@ const Login = () => {
   const [infoMsg, setInfoMsg] = useState('');
 
   if (!authLoading && user) {
-    return <Navigate to="/perfil" replace />;
+    return <Navigate to={redirectTarget} replace />;
   }
 
   const handleSubmit = async (e) => {
@@ -50,7 +59,7 @@ const Login = () => {
         if (!res.ok) {
           setErrorMsg(res.error);
         } else {
-          navigate('/perfil', { replace: true });
+          navigate(redirectTarget, { replace: true });
         }
       } else {
         const res = await signUpWithEmail(cleanEmail, password);
@@ -62,7 +71,7 @@ const Login = () => {
             setInfoMsg(res.message);
             setMode('login');
           } else {
-            navigate('/perfil', { replace: true });
+            navigate(redirectTarget, { replace: true });
           }
         }
       }

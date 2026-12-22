@@ -5,7 +5,7 @@ const Juegos = () => {
   const activosCount = juegos.filter((j) => j.status === 'activo').length;
 
   return (
-    <div className="min-h-screen bg-surface-dim pt-28 md:pt-32 px-4 md:px-8 pb-20 bg-grid overflow-x-hidden">
+    <div className="h-auto min-w-0 py-6 lg:py-8 px-4 sm:px-6 lg:px-8 overflow-x-hidden">
       <div className="max-w-[1440px] mx-auto">
         {/* Encabezado de Sección */}
         <header className="mb-10 md:mb-12">

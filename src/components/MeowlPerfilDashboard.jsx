@@ -94,6 +94,8 @@ const normalizeMeowlPerfil = (raw) => {
       ? { ...raw, ...raw.perfil }
       : raw;
 
+  const identidad =
+    root.identidad && typeof root.identidad === 'object' ? root.identidad : {};
   const finanzas = root.finanzas || root.economia || {};
   const progreso = root.progreso || root.rpg || {};
   const inventario = root.inventario || {};
@@ -164,19 +166,29 @@ const normalizeMeowlPerfil = (raw) => {
     efectivo + banco + inversionMonto - deuda
   );
 
-  // Grado (Nivel principal) / Rango / Profesión / EXP
-  const nivel = toNumber(progreso.nivel ?? root.nivel, 1);
-  const rawRango = toText(progreso.rango ?? root.rango, '');
-  const rawProfesion = toText(progreso.profesion ?? root.profesion, '');
+  // Grado (identidad.nivel) / Rango (identidad.rango) / Profesión / EXP
+  const nivel = toNumber(identidad.nivel ?? progreso.nivel ?? root.nivel, 1);
+  const rawRango = toText(identidad.rango ?? progreso.rango ?? root.rango, '');
+  const rawProfesion = toText(identidad.profesion ?? progreso.profesion ?? root.profesion, '');
   const gradoSubtitulo = isMeaningfulLabel(rawRango)
     ? rawRango
     : isMeaningfulLabel(rawProfesion)
       ? rawProfesion
       : '';
   const profesion = isMeaningfulLabel(rawProfesion) ? rawProfesion : 'Sin profesión';
-  const exp = toNumber(progreso.exp ?? progreso.experiencia ?? root.exp ?? root.experiencia, 0);
+  const exp = toNumber(
+    identidad.exp ??
+      identidad.experiencia ??
+      progreso.exp ??
+      progreso.experiencia ??
+      root.exp ??
+      root.experiencia,
+    0
+  );
   const expSiguiente = toNumber(
-    progreso.exp_siguiente_nivel ??
+    identidad.exp_siguiente_nivel ??
+      identidad.exp_siguiente ??
+      progreso.exp_siguiente_nivel ??
       progreso.exp_siguiente ??
       root.exp_siguiente_nivel ??
       root.exp_siguiente,
@@ -184,6 +196,15 @@ const normalizeMeowlPerfil = (raw) => {
   );
   const expPct =
     expSiguiente > 0 ? Math.min(100, Math.max(0, Math.round((exp / expSiguiente) * 100))) : 0;
+
+  // Niveles de oficio (identidad.niveles_oficio: medico, sicario, espia)
+  const rawNivelesOficio =
+    identidad.niveles_oficio ?? progreso.niveles_oficio ?? root.niveles_oficio ?? {};
+  const nivelesOficio = {
+    medico: toNumber(rawNivelesOficio?.medico ?? 0, 0),
+    sicario: toNumber(rawNivelesOficio?.sicario ?? 0, 0),
+    espia: toNumber(rawNivelesOficio?.espia ?? 0, 0),
+  };
 
   // Inventario
   const rawItems = Array.isArray(inventario.items)
@@ -401,7 +422,9 @@ const normalizeMeowlPerfil = (raw) => {
       }
     : null;
 
-  const habilidades = normalizeListLabels(progreso.habilidades ?? root.habilidades);
+  const habilidades = normalizeListLabels(
+    identidad.habilidades ?? progreso.habilidades ?? root.habilidades
+  );
   const visas = normalizeListLabels(
     nacionObj.visas_aprobadas ?? nacionObj.visas ?? root.visas_aprobadas ?? root.visas
   );
@@ -469,6 +492,7 @@ const normalizeMeowlPerfil = (raw) => {
       expSiguiente,
       expPct,
       profesion,
+      nivelesOficio,
       habilidades,
       pityText,
       dailyConsecutiva,
@@ -1339,6 +1363,59 @@ const MeowlPerfilDashboard = ({
                       </dd>
                     </div>
                   </dl>
+
+                  {/* Niveles de oficio (identidad.niveles_oficio) */}
+                  <div className="pt-2.5 border-t border-portal-border flex flex-col gap-2">
+                    <span className="font-portal-mono text-[10px] uppercase text-portal-muted">
+                      Niveles de oficio
+                    </span>
+                    <div className="grid grid-cols-3 gap-2">
+                      <div className="bg-portal-surface border border-portal-border rounded-lg p-2 min-w-0">
+                        <span className="flex items-center gap-1 font-portal-mono text-[10px] text-portal-muted">
+                          <span
+                            className="material-symbols-outlined text-[13px] text-portal-success shrink-0"
+                            aria-hidden="true"
+                          >
+                            medical_services
+                          </span>
+                          <span className="truncate">Médico</span>
+                        </span>
+                        <span className="block font-portal-mono text-xs font-bold text-portal-text tabular-nums truncate mt-0.5">
+                          Nv. {formatNumber(data.progreso.nivelesOficio.medico ?? 0)}
+                        </span>
+                      </div>
+
+                      <div className="bg-portal-surface border border-portal-border rounded-lg p-2 min-w-0">
+                        <span className="flex items-center gap-1 font-portal-mono text-[10px] text-portal-muted">
+                          <span
+                            className="material-symbols-outlined text-[13px] text-portal-danger shrink-0"
+                            aria-hidden="true"
+                          >
+                            gps_fixed
+                          </span>
+                          <span className="truncate">Sicario</span>
+                        </span>
+                        <span className="block font-portal-mono text-xs font-bold text-portal-text tabular-nums truncate mt-0.5">
+                          Nv. {formatNumber(data.progreso.nivelesOficio.sicario ?? 0)}
+                        </span>
+                      </div>
+
+                      <div className="bg-portal-surface border border-portal-border rounded-lg p-2 min-w-0">
+                        <span className="flex items-center gap-1 font-portal-mono text-[10px] text-portal-muted">
+                          <span
+                            className="material-symbols-outlined text-[13px] text-portal-accent shrink-0"
+                            aria-hidden="true"
+                          >
+                            visibility
+                          </span>
+                          <span className="truncate">Espía</span>
+                        </span>
+                        <span className="block font-portal-mono text-xs font-bold text-portal-text tabular-nums truncate mt-0.5">
+                          Nv. {formatNumber(data.progreso.nivelesOficio.espia ?? 0)}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
 
                   <div className="pt-2.5 border-t border-portal-border flex flex-col gap-1.5">
                     <span className="font-portal-mono text-[10px] uppercase text-portal-muted">

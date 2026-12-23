@@ -1,4 +1,4 @@
-import { PALETTE, SPRITE_SCALE, TILE_SIZE } from '../palette';
+import { escapeKaplayText, PALETTE, SPRITE_SCALE, TILE_SIZE } from '../palette';
 import {
   BENCHES,
   LAMPS,
@@ -157,7 +157,7 @@ export const registerPlazaScene = (k, bridge) => {
     ]);
 
     const nameLabel = k.add([
-      k.text(labelText, { size: 10 }),
+      k.text(escapeKaplayText(labelText), { size: 10 }),
       k.pos(player.pos.x, player.pos.y - 54),
       k.anchor('center'),
       k.color(profile.vinculado ? k.Color.fromHex(PALETTE.cyan) : k.rgb(210, 214, 224)),
@@ -356,12 +356,12 @@ export const registerPlazaScene = (k, bridge) => {
         const bob = Math.sin(k.time() * 4.5) * 3;
         const px = nearbyLandmark.interactPoint.x;
         const py = nearbyLandmark.y - 82 + bob;
-        const textVal = `[E]/[A] ${nearbyLandmark.promptLabel}`;
+        const textVal = `E / A · ${nearbyLandmark.promptLabel}`;
         promptBg.width = Math.max(110, textVal.length * 6.5 + 16);
         promptBg.pos.x = px;
         promptBg.pos.y = py;
         promptBg.opacity = 0.9;
-        promptText.text = textVal;
+        promptText.text = escapeKaplayText(textVal);
         promptText.pos.x = px;
         promptText.pos.y = py;
         promptText.opacity = 1;

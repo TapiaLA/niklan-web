@@ -118,3 +118,13 @@ export const resolvePetSpecies = (mascota) => {
   }
   return 'cat';
 };
+
+/**
+ * Escapa barras invertidas y corchetes para evitar errores del parser
+ * de texto estilizado en KAPLAY v3001 (Styled text error).
+ */
+export const escapeKaplayText = (str) =>
+  String(str ?? '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\[/g, '\\[')
+    .replace(/\]/g, '\\]');

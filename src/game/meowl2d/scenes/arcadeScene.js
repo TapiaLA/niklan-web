@@ -1,4 +1,4 @@
-import { PALETTE, SPRITE_SCALE, TILE_SIZE } from '../palette';
+import { escapeKaplayText, PALETTE, SPRITE_SCALE, TILE_SIZE } from '../palette';
 
 const ARENA_COLS = 20;
 const ARENA_ROWS = 14;
@@ -96,7 +96,7 @@ export const registerArcadeScene = (k, bridge) => {
 
     const spawnFloatingPopup = (x, y, textStr, hexColor) => {
       const pop = k.add([
-        k.text(textStr, { size: 11 }),
+        k.text(escapeKaplayText(textStr), { size: 11 }),
         k.pos(x, y - 16),
         k.anchor('center'),
         k.color(k.Color.fromHex(hexColor)),

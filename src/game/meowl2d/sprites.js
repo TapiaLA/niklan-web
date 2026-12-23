@@ -148,7 +148,7 @@ const createArenaWallTile = (pal) => {
 const createKioskSprite = (pal) => {
   const { canvas, ctx } = makeCanvas(48, 48);
 
-  rect(ctx, 4, 38, 40, 8, pal.theme === 'day' ? 'rgba(0,0,0,0.28)' : 'rgba(0,0,0,0.45)');
+  rect(ctx, 4, 38, 40, 8, pal.isBrightTheme ? 'rgba(0,0,0,0.28)' : 'rgba(0,0,0,0.45)');
 
   // Base octogonal de piedra / cantera colonial
   rect(ctx, 6, 33, 36, 10, pal.curbSide);
@@ -193,7 +193,7 @@ const createKioskSprite = (pal) => {
 const createPalaceSprite = (pal) => {
   const { canvas, ctx } = makeCanvas(64, 48);
 
-  rect(ctx, 3, 42, 58, 5, pal.theme === 'day' ? 'rgba(0,0,0,0.28)' : 'rgba(0,0,0,0.45)');
+  rect(ctx, 3, 42, 58, 5, pal.isBrightTheme ? 'rgba(0,0,0,0.28)' : 'rgba(0,0,0,0.45)');
 
   // Muros coloniales terracota
   rect(ctx, 4, 15, 56, 29, pal.wallShadow);
@@ -218,7 +218,7 @@ const createPalaceSprite = (pal) => {
 
   // Puerta principal central
   rect(ctx, 28, 30, 8, 13, pal.wallArch);
-  rect(ctx, 29, 31, 6, 12, pal.theme === 'day' ? '#613424' : '#3A231D');
+  rect(ctx, 29, 31, 6, 12, pal.isBrightTheme ? '#613424' : '#3A231D');
   px(ctx, 30, 36, pal.lampLit ? pal.lampGlow : '#F59E0B');
   px(ctx, 33, 36, pal.lampLit ? pal.lampGlow : '#F59E0B');
 
@@ -248,15 +248,15 @@ const createPalaceSprite = (pal) => {
 
 const createBlackMarketSheet = (pal) => {
   const { canvas, ctx } = makeCanvas(96, 44);
-  const isDay = pal.theme === 'day';
+  const isBright = pal.isBrightTheme;
 
   for (let f = 0; f < 2; f++) {
     const ox = f * 48;
-    rect(ctx, ox + 3, 38, 42, 5, isDay ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.5)');
-    rect(ctx, ox + 4, 12, 40, 28, isDay ? '#334155' : '#171A21');
-    rect(ctx, ox + 6, 14, 36, 25, isDay ? '#475569' : '#202530');
-    rect(ctx, ox + 2, 8, 44, 5, isDay ? '#1E293B' : '#13151B');
-    rect(ctx, ox + 4, 6, 40, 3, isDay ? '#334155' : '#272C36');
+    rect(ctx, ox + 3, 38, 42, 5, isBright ? 'rgba(0,0,0,0.3)' : 'rgba(0,0,0,0.5)');
+    rect(ctx, ox + 4, 12, 40, 28, isBright ? '#334155' : '#171A21');
+    rect(ctx, ox + 6, 14, 36, 25, isBright ? '#475569' : '#202530');
+    rect(ctx, ox + 2, 8, 44, 5, isBright ? '#1E293B' : '#13151B');
+    rect(ctx, ox + 4, 6, 40, 3, isBright ? '#334155' : '#272C36');
     rect(ctx, ox + 7, 23, 34, 4, pal.wallArch);
     rect(ctx, ox + 7, 26, 34, 1, pal.wallShadow);
 
@@ -281,7 +281,7 @@ const createBlackMarketSheet = (pal) => {
     rect(ctx, ox + 20, 18, 4, 1, letterColor);
     rect(ctx, ox + 27, 16, 2, 3, letterColor);
     rect(ctx, ox + 31, 16, 2, 3, letterColor);
-    if (neonOn && !isDay) {
+    if (neonOn && !isBright) {
       rect(ctx, ox + 10, 21, 28, 2, 'rgba(103, 232, 249, 0.22)');
     }
   }
@@ -294,7 +294,7 @@ const createPortalSheet = (pal) => {
 
   for (let f = 0; f < 2; f++) {
     const ox = f * 40;
-    rect(ctx, ox + 5, 38, 30, 5, pal.theme === 'day' ? 'rgba(0,0,0,0.28)' : 'rgba(0,0,0,0.45)');
+    rect(ctx, ox + 5, 38, 30, 5, pal.isBrightTheme ? 'rgba(0,0,0,0.28)' : 'rgba(0,0,0,0.45)');
 
     rect(ctx, ox + 6, 35, 28, 5, pal.curbSide);
     rect(ctx, ox + 8, 34, 24, 4, pal.curbTop);
@@ -325,7 +325,7 @@ const createPortalSheet = (pal) => {
 const createTreeSprite = (pal) => {
   const { canvas, ctx } = makeCanvas(24, 32);
 
-  rect(ctx, 5, 27, 14, 4, pal.theme === 'day' ? 'rgba(0,0,0,0.26)' : 'rgba(0,0,0,0.4)');
+  rect(ctx, 5, 27, 14, 4, pal.isBrightTheme ? 'rgba(0,0,0,0.26)' : 'rgba(0,0,0,0.4)');
   rect(ctx, 10, 19, 4, 10, pal.treeTrunkDark);
   rect(ctx, 11, 19, 2, 9, pal.treeTrunkLight);
 
@@ -343,7 +343,7 @@ const createTreeSprite = (pal) => {
 
 const createBenchSprite = (pal) => {
   const { canvas, ctx } = makeCanvas(24, 16);
-  rect(ctx, 2, 12, 20, 3, pal.theme === 'day' ? 'rgba(0,0,0,0.25)' : 'rgba(0,0,0,0.35)');
+  rect(ctx, 2, 12, 20, 3, pal.isBrightTheme ? 'rgba(0,0,0,0.25)' : 'rgba(0,0,0,0.35)');
   rect(ctx, 3, 5, 2, 9, pal.ironDark);
   rect(ctx, 19, 5, 2, 9, pal.ironDark);
   rect(ctx, 4, 4, 16, 2, pal.wallBase);
@@ -355,7 +355,7 @@ const createBenchSprite = (pal) => {
 
 const createLampSprite = (pal) => {
   const { canvas, ctx } = makeCanvas(16, 32);
-  rect(ctx, 4, 28, 8, 3, pal.theme === 'day' ? 'rgba(0,0,0,0.25)' : 'rgba(0,0,0,0.4)');
+  rect(ctx, 4, 28, 8, 3, pal.isBrightTheme ? 'rgba(0,0,0,0.25)' : 'rgba(0,0,0,0.4)');
   rect(ctx, 6, 26, 4, 4, pal.ironDark);
   rect(ctx, 7, 10, 2, 18, pal.ironDark);
   rect(ctx, 7, 11, 1, 15, pal.ironLight);
@@ -368,11 +368,11 @@ const createLampSprite = (pal) => {
   return canvas.toDataURL('image/png');
 };
 
-const createLampHaloSprite = () => {
+const createLampHaloSprite = (pal) => {
   const { canvas, ctx } = makeCanvas(48, 48);
   const grad = ctx.createRadialGradient(24, 24, 2, 24, 24, 24);
-  grad.addColorStop(0, 'rgba(253, 230, 138, 0.34)');
-  grad.addColorStop(0.45, 'rgba(245, 158, 11, 0.16)');
+  grad.addColorStop(0, pal.haloInner || 'rgba(253, 230, 138, 0.34)');
+  grad.addColorStop(0.45, pal.haloMid || 'rgba(245, 158, 11, 0.16)');
   grad.addColorStop(1, 'rgba(245, 158, 11, 0)');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 48, 48);
@@ -629,9 +629,9 @@ export const loadAllSprites = async (k, { cloakTheme, petSpecies, theme = 'night
     }),
   ];
 
-  // Halo cálido solo necesario en modo Noche (ahorra memoria de textura de día)
+  // Halo cálido solo cuando los faroles están encendidos (Atardecer y Noche)
   if (pal.lampLit) {
-    jobs.push(k.loadSprite('fx_lamp_halo', createLampHaloSprite()));
+    jobs.push(k.loadSprite('fx_lamp_halo', createLampHaloSprite(pal)));
   }
 
   if (petSpecies) {

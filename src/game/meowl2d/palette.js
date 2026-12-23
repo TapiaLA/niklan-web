@@ -12,96 +12,99 @@ const SHARED_CHARACTER_COLORS = {
   boots: '#101218',
 };
 
-// Paleta Noche: Noche Colonial-Tech de Salvatierra
-export const NIGHT_PALETTE = {
-  theme: 'night',
-  label: 'Noche Colonial-Tech',
-  bg: '#0D0E10',
-  bgRgb: [13, 14, 16],
+// 1. Paleta Mañana (06:00–10:59): Amanecer fresco rosado-dorado
+export const MORNING_PALETTE = {
+  theme: 'morning',
+  label: 'Mañana Colonial',
+  isBrightTheme: true,
+  bg: '#232A34',
+  bgRgb: [35, 42, 52],
 
-  // Adoquín / piedra de plaza
-  cobbleBase: '#1E2229',
-  cobbleVein: '#272C36',
-  cobbleGrout: '#14171D',
-  curbTop: '#323846',
-  curbSide: '#171A21',
-  curbHighlight: '#3E4656',
+  // Cantera tibia clara
+  cobbleBase: '#D8C7B8',
+  cobbleVein: '#E7D9CC',
+  cobbleGrout: '#AB9A8B',
+  curbTop: '#E5D8CC',
+  curbSide: '#9B897A',
+  curbHighlight: '#F4EAE0',
 
-  // Pasto nocturno
-  grassBase: '#1A3A32',
-  grassBlade: '#224A3F',
-  grassDeep: '#132B25',
-  flowerPrimary: '#67E8F9',
+  // Pasto fresco de amanecer
+  grassBase: '#52B788',
+  grassBlade: '#409E73',
+  grassDeep: '#2F825C',
+  flowerPrimary: '#FBCFE8',
   flowerSecondary: '#F59E0B',
-  flowerCore: '#FDE68A',
+  flowerCore: '#FEF3C7',
 
-  // Muros coloniales (terracota apagada)
-  wallBase: '#5C3A31',
-  wallShadow: '#452A23',
-  wallHighlight: '#72493E',
-  wallArch: '#2D1B17',
-  palaceWindowFill: '#F59E0B',
-  palaceWindowCore: '#FDE68A',
-  palaceArchGlow: 'rgba(245, 158, 11, 0.25)',
+  // Muros terracota suave + luz rosada-dorada
+  wallBase: '#C67B5C',
+  wallShadow: '#9B5A40',
+  wallHighlight: '#DF9779',
+  wallArch: '#522C21',
+  palaceWindowFill: '#FDE2C8',
+  palaceWindowCore: '#FFF7ED',
+  palaceArchGlow: 'rgba(253, 226, 200, 0.25)',
 
-  // Techos de teja oscura
-  roofBase: '#3B201C',
-  roofHighlight: '#522D27',
-  roofShadow: '#261411',
+  // Teja suave
+  roofBase: '#9E4738',
+  roofHighlight: '#B95B4A',
+  roofShadow: '#703025',
 
-  // Faroles / iluminación cálida
-  lampLit: true,
-  lampGlow: '#F59E0B',
-  lampCore: '#FDE68A',
-  ironDark: '#1F242D',
-  ironLight: '#3B4252',
+  // Faroles apagados en la mañana
+  lampLit: false,
+  lampGlow: '#CBD5E1',
+  lampCore: '#F1F5F9',
+  haloInner: 'rgba(253, 230, 138, 0)',
+  haloMid: 'rgba(245, 158, 11, 0)',
+  ironDark: '#2A313D',
+  ironLight: '#4E596B',
 
-  // Árboles nocturnos
-  treeTrunkDark: '#3D261E',
-  treeTrunkLight: '#54352A',
-  treeLeafDark: '#0F2620',
-  treeLeafMid: '#163830',
-  treeLeafLight: '#1E4A3F',
-  treeLeafHighlight: '#275E50',
-  treeLeafSpark: '#367A68',
+  // Árboles frescos matutinos
+  treeTrunkDark: '#5E3D28',
+  treeTrunkLight: '#7E5438',
+  treeLeafDark: '#206347',
+  treeLeafMid: '#2F825E',
+  treeLeafLight: '#46A57B',
+  treeLeafHighlight: '#67C69C',
+  treeLeafSpark: '#9AE6C2',
 
-  // Acentos tech Niklan
-  cyan: '#67E8F9',
-  cyanDeep: '#0E7490',
+  // Acentos Niklan
+  cyan: '#0EA5E9',
+  cyanDeep: '#0369A1',
   emerald: '#10B981',
-  emeraldDeep: '#065F46',
+  emeraldDeep: '#047857',
 
-  // Agua fuente
-  waterDark: '#0F3B4C',
-  waterMid: '#155E75',
-  waterShine: '#67E8F9',
-  waterSpark: '#A5F3FC',
+  // Agua matutina
+  waterDark: '#0284C7',
+  waterMid: '#38BDF8',
+  waterShine: '#BAE6FD',
+  waterSpark: '#FFF7ED',
 
-  // Arena arcade
-  arenaGrout: '#101217',
-  arenaFloor: '#161921',
-  arenaFloorHighlight: '#1E2330',
-  arenaFloorAccent: '#243440',
+  // Arena arcade (patio amanecer)
+  arenaGrout: '#1E252E',
+  arenaFloor: '#27303C',
+  arenaFloorHighlight: '#333F4F',
+  arenaFloorAccent: '#38BDF8',
 
-  // Etiquetas flotantes en escena (alto contraste)
-  labelBgRgb: [13, 14, 16],
-  labelBgOpacity: 0.82,
+  // Etiquetas flotantes (alto contraste)
+  labelBgRgb: [20, 26, 34],
+  labelBgOpacity: 0.88,
   labelLinkedText: '#67E8F9',
-  labelGuestText: '#D2D6E0',
-  promptBorder: '#67E8F9',
-  promptText: '#67E8F9',
+  labelGuestText: '#F8FAFC',
+  promptBorder: '#38BDF8',
+  promptText: '#F8FAFC',
 
   ...SHARED_CHARACTER_COLORS,
 };
 
-// Paleta Día: Día Colonial Esmeralda de Salvatierra
+// 2. Paleta Día (11:00–16:59): Día Colonial Esmeralda
 export const DAY_PALETTE = {
   theme: 'day',
   label: 'Día Colonial Esmeralda',
+  isBrightTheme: true,
   bg: '#1B2A26',
   bgRgb: [27, 42, 38],
 
-  // Adoquín / cantera clara
   cobbleBase: '#C8BBA6',
   cobbleVein: '#D9CEBC',
   cobbleGrout: '#9E907B',
@@ -109,7 +112,6 @@ export const DAY_PALETTE = {
   curbSide: '#8C7E69',
   curbHighlight: '#EDE5D7',
 
-  // Pasto vivo esmeralda
   grassBase: '#48A868',
   grassBlade: '#3B8E56',
   grassDeep: '#317A4A',
@@ -117,7 +119,6 @@ export const DAY_PALETTE = {
   flowerSecondary: '#F59E0B',
   flowerCore: '#FEF08A',
 
-  // Muros coloniales terracota cálido
   wallBase: '#B86B4B',
   wallShadow: '#8C4B33',
   wallHighlight: '#D18261',
@@ -126,19 +127,18 @@ export const DAY_PALETTE = {
   palaceWindowCore: '#E0F2FE',
   palaceArchGlow: 'rgba(24, 16, 12, 0.22)',
 
-  // Techos de teja colonial
   roofBase: '#9E3E2E',
   roofHighlight: '#BA4D3B',
   roofShadow: '#6E281D',
 
-  // Faroles apagados de día (sin halo ámbar)
   lampLit: false,
   lampGlow: '#94A3B8',
   lampCore: '#E2E8F0',
+  haloInner: 'rgba(253, 230, 138, 0)',
+  haloMid: 'rgba(245, 158, 11, 0)',
   ironDark: '#262C36',
   ironLight: '#475569',
 
-  // Árboles frondosos de día
   treeTrunkDark: '#5C3A21',
   treeTrunkLight: '#7C4F2D',
   treeLeafDark: '#1E5E38',
@@ -147,25 +147,21 @@ export const DAY_PALETTE = {
   treeLeafHighlight: '#5AC17E',
   treeLeafSpark: '#86EFAC',
 
-  // Acentos tech Niklan legibles de día
   cyan: '#0EA5E9',
   cyanDeep: '#0369A1',
   emerald: '#10B981',
   emeraldDeep: '#047857',
 
-  // Agua brillante
   waterDark: '#0284C7',
   waterMid: '#0EA5E9',
   waterShine: '#38BDF8',
   waterSpark: '#E0F2FE',
 
-  // Arena arcade (patio colonial-tech diurno con alto contraste para monedas/enemigos)
   arenaGrout: '#1B2A26',
   arenaFloor: '#243832',
   arenaFloorHighlight: '#2E4740',
   arenaFloorAccent: '#38BDF8',
 
-  // Etiquetas flotantes en escena (píldora oscura para contraste máximo sobre cantera clara)
   labelBgRgb: [15, 23, 28],
   labelBgOpacity: 0.88,
   labelLinkedText: '#67E8F9',
@@ -176,16 +172,181 @@ export const DAY_PALETTE = {
   ...SHARED_CHARACTER_COLORS,
 };
 
-// Alias por compatibilidad con módulos previos
+// 3. Paleta Atardecer (17:00–19:29): Hora Dorada Colonial
+export const SUNSET_PALETTE = {
+  theme: 'sunset',
+  label: 'Atardecer Colonial',
+  isBrightTheme: false,
+  bg: '#241822',
+  bgRgb: [36, 24, 34],
+
+  // Cantera cálida anaranjada
+  cobbleBase: '#B68B73',
+  cobbleVein: '#C99E86',
+  cobbleGrout: '#825D4C',
+  curbTop: '#C49980',
+  curbSide: '#6E4C3E',
+  curbHighlight: '#D9B199',
+
+  // Pasto oliva dorado
+  grassBase: '#3E6B48',
+  grassBlade: '#528051',
+  grassDeep: '#2C4F35',
+  flowerPrimary: '#FDBA74',
+  flowerSecondary: '#FB923C',
+  flowerCore: '#FEF3C7',
+
+  // Muros terracota profundo
+  wallBase: '#8F4838',
+  wallShadow: '#6A3226',
+  wallHighlight: '#AE5C49',
+  wallArch: '#381814',
+  palaceWindowFill: '#FB923C',
+  palaceWindowCore: '#FDE68A',
+  palaceArchGlow: 'rgba(251, 146, 60, 0.3)',
+
+  // Teja oscura atardecer
+  roofBase: '#632822',
+  roofHighlight: '#7D352D',
+  roofShadow: '#421915',
+
+  // Faroles encendidos con halo cálido anaranjado
+  lampLit: true,
+  lampGlow: '#FB923C',
+  lampCore: '#FDE68A',
+  haloInner: 'rgba(253, 230, 138, 0.36)',
+  haloMid: 'rgba(251, 146, 60, 0.2)',
+  ironDark: '#261D26',
+  ironLight: '#473642',
+
+  // Árboles en contraluz dorado
+  treeTrunkDark: '#47281E',
+  treeTrunkLight: '#633A2B',
+  treeLeafDark: '#1E3A2A',
+  treeLeafMid: '#2D5438',
+  treeLeafLight: '#3F6E46',
+  treeLeafHighlight: '#628A52',
+  treeLeafSpark: '#A3A864',
+
+  // Acentos Niklan
+  cyan: '#67E8F9',
+  cyanDeep: '#0E7490',
+  emerald: '#10B981',
+  emeraldDeep: '#065F46',
+
+  // Agua reflejando atardecer
+  waterDark: '#1E3A5F',
+  waterMid: '#2B5675',
+  waterShine: '#FDBA74',
+  waterSpark: '#FDE68A',
+
+  // Arena arcade (patio dorado-púrpura)
+  arenaGrout: '#1E141D',
+  arenaFloor: '#2B1D29',
+  arenaFloorHighlight: '#3A2736',
+  arenaFloorAccent: '#FB923C',
+
+  // Etiquetas flotantes (alto contraste)
+  labelBgRgb: [22, 14, 22],
+  labelBgOpacity: 0.88,
+  labelLinkedText: '#67E8F9',
+  labelGuestText: '#FEF3C7',
+  promptBorder: '#FDE68A',
+  promptText: '#FEF3C7',
+
+  ...SHARED_CHARACTER_COLORS,
+};
+
+// 4. Paleta Noche (19:30–05:59): Noche Colonial-Tech de Salvatierra
+export const NIGHT_PALETTE = {
+  theme: 'night',
+  label: 'Noche Colonial-Tech',
+  isBrightTheme: false,
+  bg: '#0D0E10',
+  bgRgb: [13, 14, 16],
+
+  cobbleBase: '#1E2229',
+  cobbleVein: '#272C36',
+  cobbleGrout: '#14171D',
+  curbTop: '#323846',
+  curbSide: '#171A21',
+  curbHighlight: '#3E4656',
+
+  grassBase: '#1A3A32',
+  grassBlade: '#224A3F',
+  grassDeep: '#132B25',
+  flowerPrimary: '#67E8F9',
+  flowerSecondary: '#F59E0B',
+  flowerCore: '#FDE68A',
+
+  wallBase: '#5C3A31',
+  wallShadow: '#452A23',
+  wallHighlight: '#72493E',
+  wallArch: '#2D1B17',
+  palaceWindowFill: '#F59E0B',
+  palaceWindowCore: '#FDE68A',
+  palaceArchGlow: 'rgba(245, 158, 11, 0.25)',
+
+  roofBase: '#3B201C',
+  roofHighlight: '#522D27',
+  roofShadow: '#261411',
+
+  lampLit: true,
+  lampGlow: '#F59E0B',
+  lampCore: '#FDE68A',
+  haloInner: 'rgba(253, 230, 138, 0.34)',
+  haloMid: 'rgba(245, 158, 11, 0.16)',
+  ironDark: '#1F242D',
+  ironLight: '#3B4252',
+
+  treeTrunkDark: '#3D261E',
+  treeTrunkLight: '#54352A',
+  treeLeafDark: '#0F2620',
+  treeLeafMid: '#163830',
+  treeLeafLight: '#1E4A3F',
+  treeLeafHighlight: '#275E50',
+  treeLeafSpark: '#367A68',
+
+  cyan: '#67E8F9',
+  cyanDeep: '#0E7490',
+  emerald: '#10B981',
+  emeraldDeep: '#065F46',
+
+  waterDark: '#0F3B4C',
+  waterMid: '#155E75',
+  waterShine: '#67E8F9',
+  waterSpark: '#A5F3FC',
+
+  arenaGrout: '#101217',
+  arenaFloor: '#161921',
+  arenaFloorHighlight: '#1E2330',
+  arenaFloorAccent: '#243440',
+
+  labelBgRgb: [13, 14, 16],
+  labelBgOpacity: 0.84,
+  labelLinkedText: '#67E8F9',
+  labelGuestText: '#D2D6E0',
+  promptBorder: '#67E8F9',
+  promptText: '#67E8F9',
+
+  ...SHARED_CHARACTER_COLORS,
+};
+
 export const PALETTE = NIGHT_PALETTE;
 
-export const getThemePalette = (theme = 'night') =>
-  theme === 'day' ? DAY_PALETTE : NIGHT_PALETTE;
+export const getThemePalette = (theme = 'night') => {
+  if (theme === 'morning') return MORNING_PALETTE;
+  if (theme === 'day') return DAY_PALETTE;
+  if (theme === 'sunset') return SUNSET_PALETTE;
+  return NIGHT_PALETTE;
+};
 
 /**
- * Resuelve automáticamente 'day' (07:00–18:29) o 'night' (18:30–06:59)
- * usando la hora oficial de México (America/Mexico_City), con fallback seguro
- * a hora local en caso de entornos antiguos sin soporte de timeZone.
+ * Resuelve automáticamente la fase del ciclo de 4 tiempos según America/Mexico_City:
+ * - 06:00–10:59 => 'morning' (Mañana)
+ * - 11:00–16:59 => 'day' (Día)
+ * - 17:00–19:29 => 'sunset' (Atardecer)
+ * - 19:30–05:59 => 'night' (Noche)
  */
 export const resolveMexicoTimeTheme = (now = new Date()) => {
   let hour = now.getHours();
@@ -217,12 +378,14 @@ export const resolveMexicoTimeTheme = (now = new Date()) => {
       minute = parsedMinute;
     }
   } catch {
-    // Fallback automático a hora local
+    // Fallback seguro a hora local
   }
 
   const totalMinutes = hour * 60 + minute;
-  // 07:00 (420) a 18:29 (1109) => 'day'; 18:30 (1110) a 06:59 (419) => 'night'
-  return totalMinutes >= 420 && totalMinutes <= 1109 ? 'day' : 'night';
+  if (totalMinutes >= 360 && totalMinutes <= 659) return 'morning'; // 06:00–10:59
+  if (totalMinutes >= 660 && totalMinutes <= 1019) return 'day'; // 11:00–16:59
+  if (totalMinutes >= 1020 && totalMinutes <= 1169) return 'sunset'; // 17:00–19:29
+  return 'night'; // 19:30–05:59
 };
 
 /**

@@ -6,6 +6,12 @@ const ARENA_W = ARENA_COLS * TILE_SIZE; // 640
 const ARENA_H = ARENA_ROWS * TILE_SIZE; // 448
 
 const PLAYER_SPEED = 178;
+const DASH_SPEED = 440;
+const DASH_DURATION = 0.16;
+const DASH_COOLDOWN = 2.0;
+const PULSE_COOLDOWN = 1.5;
+const PULSE_RADIUS = 88;
+const PULSE_STUN_SEC = 0.9;
 const MAX_COINS_ON_FIELD = 3;
 const COIN_SPAWN_INTERVAL = 1.65; // ~0.6 coins/s => ~7.5 coins/s y ~40 pts/s (muy debajo de límites anti-cheat 25/120)
 const MAX_ENEMIES = 7;
@@ -62,8 +68,17 @@ export const registerArcadeScene = (k, bridge) => {
     let nextCheckpointSec = 10;
     let nextWaveSec = 20;
     let wave = 1;
-    let lastHudSec = -1;
+    let lastHudTick = -1;
     let finished = false;
+
+    // Habilidades tácticas (pulso defensivo y dash evasivo — no regalan coins extra)
+    let pulseCd = 0;
+    let dashCd = 0;
+    let dashActiveTimer = 0;
+    let dashDirX = 0;
+    let dashDirY = 1;
+    let lastMoveDirX = 0;
+    let lastMoveDirY = 1;
 
     const checkpoints = [];
     const activeCoins = [];
@@ -94,6 +109,8 @@ export const registerArcadeScene = (k, bridge) => {
         elapsedSec: Math.floor(elapsedSec),
         wave,
         canRetire: elapsedSec >= 5 && !finished,
+        pulseCd: Math.ceil(pulseCd * 10) / 10,
+        dashCd: Math.ceil(dashCd * 10) / 10,
       });
     };
 
@@ -183,7 +200,90 @@ export const registerArcadeScene = (k, bridge) => {
         vy: Math.sin(angle) * baseSpeed,
         speed: baseSpeed,
         warmup: 0.75, // 0.75s de aparición visible antes de hacer daño
+        stunTimer: 0,
       });
+    };
+
+    // Ataque de pulso corto (A / E / Espacio): empuja y aturde patrullas cercanas sin regalar coins
+    const triggerPulseAttack = () => {
+      if (finished || bridge.isDialogOpen() || pulseCd > 0) return;
+      pulseCd = PULSE_COOLDOWN;
+
+      const cx = player.pos.x;
+      const cy = player.pos.y - 16;
+
+      // Efecto visual: onda expansiva cian
+      const ring = k.add([
+        k.circle(14),
+        k.pos(cx, cy),
+        k.anchor('center'),
+        k.color(k.Color.fromHex('#67E8F9')),
+        k.opacity(0.42),
+        k.outline(2, k.Color.fromHex('#67E8F9')),
+        k.z(8900),
+      ]);
+      let age = 0;
+      ring.onUpdate(() => {
+        age += k.dt();
+        const t = Math.min(1, age / 0.28);
+        ring.radius = 14 + (PULSE_RADIUS - 14) * t;
+        ring.opacity = 0.42 * (1 - t);
+        if (age >= 0.28) {
+          k.destroy(ring);
+        }
+      });
+
+      let pushedCount = 0;
+      for (let i = 0; i < activeEnemies.length; i++) {
+        const enemy = activeEnemies[i];
+        if (enemy.warmup > 0) continue;
+        const dx = enemy.obj.pos.x - cx;
+        const dy = enemy.obj.pos.y - cy;
+        const dist = Math.hypot(dx, dy);
+        if (dist <= PULSE_RADIUS) {
+          const nx = dist > 0.01 ? dx / dist : 1;
+          const ny = dist > 0.01 ? dy / dist : 0;
+          enemy.obj.pos.x = clamp(enemy.obj.pos.x + nx * 42, innerMinX, innerMaxX);
+          enemy.obj.pos.y = clamp(enemy.obj.pos.y + ny * 42, TILE_SIZE + 16, ARENA_H - TILE_SIZE - 16);
+          enemy.vx = nx * enemy.speed;
+          enemy.vy = ny * enemy.speed;
+          enemy.stunTimer = PULSE_STUN_SEC;
+          pushedCount += 1;
+        }
+      }
+
+      if (pushedCount > 0) {
+        spawnFloatingPopup(cx, cy - 12, 'PULSO!', '#67E8F9');
+      }
+      emitHud();
+    };
+
+    // Dash direccional evasivo (B / Shift): cooldown 2s
+    const triggerDash = () => {
+      if (finished || bridge.isDialogOpen() || dashCd > 0) return;
+      dashCd = DASH_COOLDOWN;
+      dashActiveTimer = DASH_DURATION;
+      dashDirX = lastMoveDirX;
+      dashDirY = lastMoveDirY;
+      invulnTimer = Math.max(invulnTimer, 0.22);
+
+      // Estela visual breve
+      const puff = k.add([
+        k.circle(10),
+        k.pos(player.pos.x, player.pos.y - 12),
+        k.anchor('center'),
+        k.color(k.Color.fromHex('#67E8F9')),
+        k.opacity(0.45),
+        k.z(Math.floor(player.pos.y) - 1),
+      ]);
+      let age = 0;
+      puff.onUpdate(() => {
+        age += k.dt();
+        puff.opacity = Math.max(0, 0.45 * (1 - age / 0.22));
+        if (age >= 0.22) k.destroy(puff);
+      });
+
+      emitHud();
     };
 
     const finishRun = (reason) => {
@@ -199,13 +299,17 @@ export const registerArcadeScene = (k, bridge) => {
       });
     };
 
-    // Permitir retiro seguro desde React (solo cuando elapsedSec >= 5)
+    // Permitir retiro seguro, pulso (A / E / Espacio) y dash (B / Shift)
     bridge.setRetireHandler(() => {
       if (!finished && elapsedSec >= 5) {
         finishRun('retired');
       }
     });
-    bridge.setActionHandler(null);
+    bridge.setActionHandler(triggerPulseAttack);
+    bridge.setDashHandler(triggerDash);
+    k.onKeyPress('e', triggerPulseAttack);
+    k.onKeyPress('space', triggerPulseAttack);
+    k.onKeyPress('shift', triggerDash);
 
     // Inicio con 2 monedas y 2 patrullas
     spawnCoin();
@@ -255,14 +359,18 @@ export const registerArcadeScene = (k, bridge) => {
         emitHud();
       }
 
-      // Actualizar HUD una vez por segundo para reloj y botón "Retirarse y cobrar"
-      const currentSecInt = Math.floor(elapsedSec);
-      if (currentSecInt !== lastHudSec) {
-        lastHudSec = currentSecInt;
+      // Reducir cooldowns de pulso y dash
+      if (pulseCd > 0) pulseCd = Math.max(0, pulseCd - dt);
+      if (dashCd > 0) dashCd = Math.max(0, dashCd - dt);
+
+      // Actualizar HUD cada 0.5s (reloj + enfriamiento de botones A/B)
+      const currentTick = Math.floor(elapsedSec * 2);
+      if (currentTick !== lastHudTick) {
+        lastHudTick = currentTick;
         emitHud();
       }
 
-      // Movimiento del jugador en 360° (teclado + joystick analógico)
+      // Movimiento del jugador en 360° (teclado + joystick analógico + dash direccional)
       let mx;
       let my;
       let kx = 0;
@@ -283,7 +391,16 @@ export const registerArcadeScene = (k, bridge) => {
       }
 
       const moveMag = Math.hypot(mx, my);
-      if (moveMag > 0.01) {
+      if (moveMag > 0.05) {
+        lastMoveDirX = mx / moveMag;
+        lastMoveDirY = my / moveMag;
+      }
+
+      if (dashActiveTimer > 0) {
+        dashActiveTimer = Math.max(0, dashActiveTimer - dt);
+        player.pos.x = clamp(player.pos.x + dashDirX * DASH_SPEED * dt, innerMinX, innerMaxX);
+        player.pos.y = clamp(player.pos.y + dashDirY * DASH_SPEED * dt, innerMinY, innerMaxY);
+      } else if (moveMag > 0.01) {
         const clampedMag = Math.min(1, moveMag);
         const stepX = (mx / moveMag) * clampedMag * PLAYER_SPEED * dt;
         const stepY = (my / moveMag) * clampedMag * PLAYER_SPEED * dt;
@@ -353,6 +470,13 @@ export const registerArcadeScene = (k, bridge) => {
           enemy.obj.opacity = enemy.warmup > 0 ? 0.4 : 1;
           continue;
         }
+
+        if (enemy.stunTimer > 0) {
+          enemy.stunTimer = Math.max(0, enemy.stunTimer - dt);
+          enemy.obj.opacity = Math.floor(enemy.stunTimer * 16) % 2 === 0 ? 0.45 : 0.85;
+          continue;
+        }
+        enemy.obj.opacity = 1;
 
         // Deriva suave hacia el jugador para mantener tensión sin ser imposible
         const toPlayerX = player.pos.x - enemy.obj.pos.x;

@@ -33,7 +33,15 @@ const TOUCH_LOCK_STYLE = {
 const readStoredThemePref = () => {
   try {
     const val = window.localStorage.getItem(THEME_STORAGE_KEY);
-    if (val === 'day' || val === 'night' || val === 'auto') return val;
+    if (
+      val === 'auto' ||
+      val === 'morning' ||
+      val === 'day' ||
+      val === 'sunset' ||
+      val === 'night'
+    ) {
+      return val;
+    }
   } catch {
     // Modo privado de Safari u storage restringido
   }
@@ -114,6 +122,7 @@ const extractPlayerSummary = (perfilRaw, user) => {
       esPresidente: false,
       coins: null,
       mascota: null,
+      inventoryItems: [],
     };
   }
 
@@ -130,6 +139,7 @@ const extractPlayerSummary = (perfilRaw, user) => {
       esPresidente: false,
       coins: null,
       mascota: null,
+      inventoryItems: [],
     };
   }
 
@@ -158,6 +168,22 @@ const extractPlayerSummary = (perfilRaw, user) => {
       ? Number(finanzas.total_coins)
       : efectivo + banco;
 
+  const inventarioRaw = root.inventario || {};
+  const rawItems = Array.isArray(inventarioRaw.items)
+    ? inventarioRaw.items
+    : Array.isArray(root.items)
+      ? root.items
+      : [];
+  const inventoryItems = rawItems
+    .filter((item) => item && typeof item === 'object')
+    .map((item, idx) => ({
+      key: `${item.id ?? item.nombre ?? 'item'}-${idx}`,
+      nombre: String(item.nombre ?? item.item ?? item.id ?? 'Objeto'),
+      cantidad: Number(item.cantidad ?? item.qty ?? 1) || 1,
+      origen: String(item.origen ?? '').toLowerCase(),
+      tipo: String(item.tipo ?? ''),
+    }));
+
   return {
     vinculado: true,
     alias: String(identidad.alias ?? identidad.nombre ?? root.alias ?? fallbackAlias).trim(),
@@ -166,6 +192,7 @@ const extractPlayerSummary = (perfilRaw, user) => {
     esPresidente: Boolean(nacion.es_presidente ?? root.es_presidente),
     coins,
     mascota: hasMascota ? rawMascota : null,
+    inventoryItems,
   };
 };
 
@@ -208,9 +235,13 @@ const getNativeFullscreenElement = () =>
 
 const THEME_OPTIONS = [
   { id: 'auto', label: 'Auto', icon: 'schedule' },
+  { id: 'morning', label: 'Mañana', icon: 'wb_twilight' },
   { id: 'day', label: 'Día', icon: 'light_mode' },
+  { id: 'sunset', label: 'Atardecer', icon: 'wb_sunny' },
   { id: 'night', label: 'Noche', icon: 'dark_mode' },
 ];
+
+const QUICK_CHAT_PRESETS = ['¡Hola Salvatierra!', '¿Vamos al Arcade?', '¡Buen día!'];
 
 const Meowl2D = () => {
   usePageMeta({
@@ -260,6 +291,8 @@ const Meowl2D = () => {
   const [nearbyLandmark, setNearbyLandmark] = useState(null);
   const [activeDialog, setActiveDialog] = useState(null);
   const [isPracticeRun, setIsPracticeRun] = useState(false);
+  const [chatDraft, setChatDraft] = useState('');
+  const [sprintPressed, setSprintPressed] = useState(false);
 
   const [arcadeHud, setArcadeHud] = useState({
     lives: 3,
@@ -268,6 +301,8 @@ const Meowl2D = () => {
     elapsedSec: 0,
     wave: 1,
     canRetire: false,
+    pulseCd: 0,
+    dashCd: 0,
   });
 
   // Inicio y cierre de partidas anti-cheat
@@ -647,21 +682,44 @@ const Meowl2D = () => {
     }
   }, [isFullscreen, enterFullscreen, exitFullscreen]);
 
-  // Cerrar diálogos (o salir de pantalla completa si no hay diálogo) con tecla Escape
+  // Atajos de teclado globales del visor: Escape (cerrar / salir fullscreen), T (Chat) e I (Mochila) en Plaza
   useEffect(() => {
-    if (!activeDialog && !isFullscreen) return;
     const onKeyDown = (event) => {
+      const tag = event.target?.tagName;
+      const isTyping = tag === 'INPUT' || tag === 'TEXTAREA';
+
       if (event.key === 'Escape') {
         if (activeDialog) {
           setActiveDialog(null);
         } else if (isFullscreen) {
           exitFullscreen();
         }
+        return;
+      }
+
+      if (isTyping || sceneMode !== 'plaza' || arcadeResult || runtimeError) return;
+
+      const lower = event.key.toLowerCase();
+      if (lower === 't') {
+        event.preventDefault();
+        setActiveDialog((prev) => (prev === 'chat' ? null : 'chat'));
+      } else if (lower === 'i') {
+        event.preventDefault();
+        setActiveDialog((prev) => (prev === 'backpack' ? null : 'backpack'));
       }
     };
+
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeDialog, isFullscreen, exitFullscreen]);
+  }, [activeDialog, isFullscreen, exitFullscreen, sceneMode, arcadeResult, runtimeError]);
+
+  const handleSendLocalBubble = (textToSend) => {
+    const clean = String(textToSend || '').trim();
+    if (!clean) return;
+    gameRef.current?.showChatBubble(clean);
+    setChatDraft('');
+    setActiveDialog(null);
+  };
 
   // Iniciar Cacería Arcade (con backend si vinculado, o Modo Práctica si invitado)
   const handleStartArcade = async () => {
@@ -773,14 +831,14 @@ const Meowl2D = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 shrink-0">
-            {/* Selector Día / Noche (deshabilitado durante una partida activa del Arcade) */}
+            {/* Selector de ciclo de 4 fases (deshabilitado durante una partida activa del Arcade) */}
             <div
               role="group"
-              aria-label="Ciclo Día y Noche"
+              aria-label="Ciclo de 4 fases (Mañana, Día, Atardecer, Noche)"
               title={
                 sceneMode === 'arcade'
-                  ? 'Termina la partida actual para cambiar entre Día y Noche'
-                  : `Horario México: ${activeTheme === 'day' ? 'Día' : 'Noche'}`
+                  ? 'Termina la partida actual para cambiar el horario'
+                  : `Horario México: ${activePalette.label}`
               }
               className={`inline-flex items-center gap-0.5 p-0.5 rounded-lg bg-portal-surface border border-portal-border ${
                 sceneMode === 'arcade' ? 'opacity-50' : ''
@@ -794,6 +852,8 @@ const Meowl2D = () => {
                     type="button"
                     disabled={sceneMode === 'arcade'}
                     aria-pressed={selected}
+                    aria-label={opt.label}
+                    title={opt.label}
                     onClick={() => handleSelectTheme(opt.id)}
                     className={`min-h-[30px] px-2 py-1 rounded-md text-[11px] font-medium inline-flex items-center gap-1 transition-colors ${
                       selected
@@ -804,7 +864,7 @@ const Meowl2D = () => {
                     <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
                       {opt.icon}
                     </span>
-                    <span className="hidden sm:inline">{opt.label}</span>
+                    <span className="hidden md:inline">{opt.label}</span>
                   </button>
                 );
               })}
@@ -1079,7 +1139,60 @@ const Meowl2D = () => {
             </div>
 
             {/* =================================================================
-                CONTROLES TÁCTILES: JOYSTICK ANALÓGICO + ACCIÓN A / RETIRARSE
+                BOTONES DE UTILIDAD SUPERIOR DERECHA (Solo en la Plaza: Chat y Mochila)
+               ================================================================= */}
+            {!isModalOpen && gameReady && sceneMode === 'plaza' && (
+              <div
+                style={
+                  isFullscreen
+                    ? {
+                        top: 'calc(3.2rem + env(safe-area-inset-top))',
+                        right: 'calc(0.6rem + env(safe-area-inset-right))',
+                      }
+                    : undefined
+                }
+                className={`absolute z-10 flex flex-col gap-1.5 ${
+                  isFullscreen ? '' : 'top-12 right-2.5'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => setActiveDialog('chat')}
+                  aria-label="Abrir Chat de la Plaza (T)"
+                  title="Chat de la Plaza (T)"
+                  className="w-10 h-10 rounded-xl bg-portal-bg/80 backdrop-blur-md border border-portal-border hover:border-portal-accent text-portal-text hover:text-portal-accent flex items-center justify-center shadow-lg transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[19px]" aria-hidden="true">
+                    chat_bubble
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveDialog('backpack')}
+                  aria-label="Abrir Mochila e Inventario (I)"
+                  title="Mochila (I)"
+                  className="w-10 h-10 rounded-xl bg-portal-bg/80 backdrop-blur-md border border-portal-border hover:border-portal-accent text-portal-text hover:text-portal-accent flex items-center justify-center shadow-lg transition-colors"
+                >
+                  <span className="material-symbols-outlined text-[19px]" aria-hidden="true">
+                    backpack
+                  </span>
+                </button>
+              </div>
+            )}
+
+            {/* =================================================================
+                JOYSTICK FLOTANTE DINÁMICO (mitad izquierda, oculto en reposo)
+               ================================================================= */}
+            {!isModalOpen && gameReady && showTouchControls && (
+              <VirtualJoystick
+                onChange={handleAnalogChange}
+                disabled={isModalOpen}
+                topInset={isCompactHud ? 44 : 52}
+              />
+            )}
+
+            {/* =================================================================
+                CLÚSTER ERGONÓMICO INFERIOR DERECHO (Arco B + A + Retirarse)
                ================================================================= */}
             {!isModalOpen && gameReady && showTouchControls && (
               <div
@@ -1087,81 +1200,149 @@ const Meowl2D = () => {
                   isFullscreen
                     ? {
                         bottom: 'calc(0.85rem + env(safe-area-inset-bottom))',
-                        left: 'calc(0.85rem + env(safe-area-inset-left))',
                         right: 'calc(0.85rem + env(safe-area-inset-right))',
                       }
                     : undefined
                 }
-                className={`absolute z-10 pointer-events-none flex items-end justify-between ${
-                  isFullscreen ? '' : 'bottom-3 inset-x-3'
+                className={`absolute z-20 pointer-events-none flex flex-col items-end gap-2 ${
+                  isFullscreen ? '' : 'bottom-3 right-3'
                 }`}
               >
-                {/* Joystick analógico virtual abajo a la izquierda */}
-                <div className="pointer-events-auto" style={TOUCH_LOCK_STYLE}>
-                  <VirtualJoystick onChange={handleAnalogChange} disabled={isModalOpen} />
-                </div>
+                {/* Etiqueta de edificio cercano (Plaza) o botón rápido Retirarse (Arcade) */}
+                {sceneMode === 'plaza' && nearbyLandmark && (
+                  <span className="font-portal-mono text-[10px] px-2.5 py-0.5 rounded-full bg-portal-bg/85 border border-portal-accent/55 text-portal-accent max-w-[150px] truncate shadow">
+                    {nearbyLandmark.label}
+                  </span>
+                )}
 
-                {/* Zona derecha: botón A en Plaza o botón rápido Retirarse en Arcade */}
+                {sceneMode === 'arcade' && !arcadeResult && (
+                  <button
+                    type="button"
+                    disabled={!arcadeHud.canRetire}
+                    aria-label={isPracticeRun ? 'Terminar práctica' : 'Retirarse y cobrar'}
+                    style={TOUCH_LOCK_STYLE}
+                    onClick={() => {
+                      if (arcadeHud.canRetire) {
+                        gameRef.current?.retireArcade();
+                      }
+                    }}
+                    onContextMenu={(e) => e.preventDefault()}
+                    className={`pointer-events-auto min-h-[34px] px-3 py-1 rounded-full border font-display text-[11px] font-bold inline-flex items-center gap-1 shadow-lg transition-colors ${
+                      arcadeHud.canRetire
+                        ? 'bg-portal-success-bg/95 border-portal-success text-portal-success'
+                        : 'bg-portal-bg/75 border-portal-border text-portal-muted opacity-65'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                      savings
+                    </span>
+                    <span>
+                      {arcadeHud.canRetire
+                        ? isPracticeRun
+                          ? 'Terminar'
+                          : 'Retirarse'
+                        : `${Math.max(1, 5 - arcadeHud.elapsedSec)}s`}
+                    </span>
+                  </button>
+                )}
+
+                {/* Arco ergonómico: Botón secundario B (izquierda) + Botón principal A (derecha) */}
                 <div
-                  className="pointer-events-auto flex flex-col items-end gap-1.5"
+                  className="pointer-events-auto flex items-end gap-3"
                   style={TOUCH_LOCK_STYLE}
                 >
-                  {sceneMode === 'plaza' && (
-                    <>
-                      {nearbyLandmark && (
-                        <span className="font-portal-mono text-[10px] px-2.5 py-0.5 rounded-full bg-portal-bg/85 border border-portal-accent/55 text-portal-accent max-w-[140px] truncate">
-                          {nearbyLandmark.label}
-                        </span>
-                      )}
-                      <button
-                        type="button"
-                        aria-label="Interactuar (A)"
-                        style={TOUCH_LOCK_STYLE}
-                        onPointerDown={() => {
-                          handleTouchAction();
-                        }}
-                        onContextMenu={(e) => e.preventDefault()}
-                        className={`w-16 h-16 rounded-full border-2 font-display text-xl font-bold flex items-center justify-center shadow-xl transition-colors ${
-                          nearbyLandmark
-                            ? 'bg-portal-accent/90 border-portal-accent text-portal-on-accent'
-                            : 'bg-portal-surface/70 backdrop-blur-sm border-portal-border text-portal-muted'
-                        }`}
+                  {/* Botón B (Mediano): Correr en Plaza / Dash direccional en Arcade */}
+                  <button
+                    type="button"
+                    aria-label={sceneMode === 'plaza' ? 'Correr (B)' : 'Dash evasivo (B)'}
+                    style={TOUCH_LOCK_STYLE}
+                    onPointerDown={() => {
+                      if (sceneMode === 'plaza') {
+                        setSprintPressed(true);
+                        gameRef.current?.setSprintHeld(true);
+                      } else {
+                        gameRef.current?.triggerDash();
+                      }
+                    }}
+                    onPointerUp={() => {
+                      if (sceneMode === 'plaza') {
+                        setSprintPressed(false);
+                        gameRef.current?.setSprintHeld(false);
+                      }
+                    }}
+                    onPointerCancel={() => {
+                      setSprintPressed(false);
+                      gameRef.current?.setSprintHeld(false);
+                    }}
+                    onPointerLeave={() => {
+                      if (sprintPressed) {
+                        setSprintPressed(false);
+                        gameRef.current?.setSprintHeld(false);
+                      }
+                    }}
+                    onContextMenu={(e) => e.preventDefault()}
+                    className={`relative mb-1 w-12 h-12 rounded-full border-2 flex flex-col items-center justify-center shadow-xl transition-colors ${
+                      sceneMode === 'plaza'
+                        ? sprintPressed
+                          ? 'bg-portal-accent/85 border-portal-accent text-portal-on-accent'
+                          : 'bg-portal-surface/75 backdrop-blur-sm border-portal-border text-portal-text'
+                        : arcadeHud.dashCd > 0
+                          ? 'bg-portal-bg/75 border-portal-border text-portal-muted opacity-70'
+                          : 'bg-portal-surface/80 backdrop-blur-sm border-amber-400/60 text-amber-300'
+                    }`}
+                  >
+                    {sceneMode === 'arcade' && arcadeHud.dashCd > 0 ? (
+                      <span className="font-portal-mono text-[11px] font-bold tabular-nums">
+                        {Math.ceil(arcadeHud.dashCd)}s
+                      </span>
+                    ) : (
+                      <span
+                        className="material-symbols-outlined text-[20px] pointer-events-none"
+                        aria-hidden="true"
                       >
-                        A
-                      </button>
-                    </>
-                  )}
+                        directions_run
+                      </span>
+                    )}
+                    <span className="absolute -bottom-1 -right-1 w-4 h-4 rounded-full bg-portal-bg border border-portal-border font-portal-mono text-[9px] font-bold text-portal-muted flex items-center justify-center">
+                      B
+                    </span>
+                  </button>
 
-                  {sceneMode === 'arcade' && !arcadeResult && (
-                    <button
-                      type="button"
-                      disabled={!arcadeHud.canRetire}
-                      aria-label={isPracticeRun ? 'Terminar práctica' : 'Retirarse y cobrar'}
-                      style={TOUCH_LOCK_STYLE}
-                      onClick={() => {
-                        if (arcadeHud.canRetire) {
-                          gameRef.current?.retireArcade();
-                        }
-                      }}
-                      onContextMenu={(e) => e.preventDefault()}
-                      className={`min-h-[44px] px-4 py-2 rounded-full border-2 font-display text-xs font-bold inline-flex items-center gap-1.5 shadow-xl transition-colors ${
-                        arcadeHud.canRetire
-                          ? 'bg-portal-success-bg/95 border-portal-success text-portal-success'
-                          : 'bg-portal-bg/75 border-portal-border text-portal-muted opacity-65'
-                      }`}
-                    >
-                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
-                        savings
+                  {/* Botón A (Grande, contextual): Interactuar en Plaza / Pulso en Arcade */}
+                  <button
+                    type="button"
+                    aria-label={sceneMode === 'plaza' ? 'Interactuar (A)' : 'Ataque de pulso (A)'}
+                    style={TOUCH_LOCK_STYLE}
+                    onPointerDown={() => {
+                      handleTouchAction();
+                    }}
+                    onContextMenu={(e) => e.preventDefault()}
+                    className={`relative w-16 h-16 rounded-full border-2 flex flex-col items-center justify-center shadow-xl transition-colors ${
+                      sceneMode === 'plaza'
+                        ? nearbyLandmark
+                          ? 'bg-portal-accent/90 border-portal-accent text-portal-on-accent'
+                          : 'bg-portal-surface/75 backdrop-blur-sm border-portal-border text-portal-muted'
+                        : arcadeHud.pulseCd > 0
+                          ? 'bg-portal-bg/75 border-portal-border text-portal-muted opacity-70'
+                          : 'bg-portal-accent/90 border-portal-accent text-portal-on-accent shadow-[0_0_18px_rgba(103,232,249,0.4)]'
+                    }`}
+                  >
+                    {sceneMode === 'arcade' && arcadeHud.pulseCd > 0 ? (
+                      <span className="font-portal-mono text-xs font-bold tabular-nums">
+                        {arcadeHud.pulseCd.toFixed(1)}s
                       </span>
-                      <span>
-                        {arcadeHud.canRetire
-                          ? isPracticeRun
-                            ? 'Terminar'
-                            : 'Retirarse'
-                          : `${Math.max(1, 5 - arcadeHud.elapsedSec)}s`}
+                    ) : (
+                      <span
+                        className="material-symbols-outlined text-[26px] pointer-events-none"
+                        aria-hidden="true"
+                      >
+                        {sceneMode === 'plaza' ? 'touch_app' : 'bolt'}
                       </span>
-                    </button>
-                  )}
+                    )}
+                    <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-portal-bg border border-portal-border font-portal-mono text-[10px] font-bold text-portal-accent flex items-center justify-center">
+                      A
+                    </span>
+                  </button>
                 </div>
               </div>
             )}
@@ -1548,7 +1729,183 @@ const Meowl2D = () => {
                     </>
                   )}
 
-                  {/* 5. Ayuda de Controles */}
+                  {/* 5. Chat de la Plaza (Vista previa Alpha 0.2 + burbuja local) */}
+                  {activeDialog === 'chat' && (
+                    <>
+                      <header className="flex items-start justify-between gap-2 pb-2.5 border-b border-portal-border">
+                        <div>
+                          <span className="font-portal-mono text-[10px] uppercase text-portal-accent">
+                            Social · Vista Previa
+                          </span>
+                          <h2 className="font-display text-lg font-bold text-portal-text">
+                            Chat de la Plaza
+                          </h2>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setActiveDialog(null)}
+                          aria-label="Cerrar chat"
+                          className="w-8 h-8 rounded-lg bg-portal-inner border border-portal-inner-border text-portal-muted hover:text-portal-text flex items-center justify-center shrink-0"
+                        >
+                          <span className="material-symbols-outlined text-[18px]">close</span>
+                        </button>
+                      </header>
+
+                      <div className="bg-portal-inner border border-portal-inner-border rounded-xl p-3 text-xs text-portal-muted flex items-center justify-between gap-2">
+                        <span>Chat multijugador en tiempo real</span>
+                        <span className="font-portal-mono text-[10px] uppercase px-2 py-0.5 rounded-full bg-portal-surface border border-portal-border text-portal-accent shrink-0">
+                          Próximamente Alpha 0.2
+                        </span>
+                      </div>
+
+                      <div className="flex flex-col gap-2">
+                        <span className="font-portal-mono text-[10px] uppercase text-portal-muted">
+                          Probar burbuja local sobre tu personaje
+                        </span>
+                        <div className="flex flex-wrap gap-1.5">
+                          {QUICK_CHAT_PRESETS.map((msg) => (
+                            <button
+                              key={msg}
+                              type="button"
+                              onClick={() => handleSendLocalBubble(msg)}
+                              className="px-2.5 py-1.5 rounded-lg bg-portal-inner border border-portal-inner-border hover:border-portal-accent text-xs text-portal-text transition-colors"
+                            >
+                              {msg}
+                            </button>
+                          ))}
+                        </div>
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            handleSendLocalBubble(chatDraft);
+                          }}
+                          className="flex items-center gap-2 pt-1"
+                        >
+                          <input
+                            type="text"
+                            maxLength={36}
+                            value={chatDraft}
+                            onChange={(e) => setChatDraft(e.target.value)}
+                            placeholder="Escribe una burbuja local..."
+                            className="flex-1 min-w-0 min-h-[38px] bg-portal-inner border border-portal-inner-border rounded-xl px-3 py-1.5 text-xs text-portal-text placeholder:text-portal-muted focus:outline-none focus:border-portal-accent"
+                          />
+                          <button
+                            type="submit"
+                            className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-portal-accent text-portal-on-accent font-display text-xs font-bold shrink-0 hover:opacity-90"
+                          >
+                            Decir
+                          </button>
+                        </form>
+                      </div>
+                    </>
+                  )}
+
+                  {/* 6. Mochila rápida de solo lectura (inventario + mascota reales) */}
+                  {activeDialog === 'backpack' && (
+                    <>
+                      <header className="flex items-start justify-between gap-2 pb-2.5 border-b border-portal-border">
+                        <div>
+                          <span className="font-portal-mono text-[10px] uppercase text-portal-accent">
+                            Solo lectura · Datos en vivo
+                          </span>
+                          <h2 className="font-display text-lg font-bold text-portal-text">
+                            Mochila y Mascota
+                          </h2>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setActiveDialog(null)}
+                          aria-label="Cerrar mochila"
+                          className="w-8 h-8 rounded-lg bg-portal-inner border border-portal-inner-border text-portal-muted hover:text-portal-text flex items-center justify-center shrink-0"
+                        >
+                          <span className="material-symbols-outlined text-[18px]">close</span>
+                        </button>
+                      </header>
+
+                      {!playerSummary.vinculado ? (
+                        <div className="bg-portal-inner border border-portal-inner-border rounded-xl p-4 text-xs text-portal-muted flex flex-col gap-2">
+                          <p>
+                            Inicia sesión y vincula tu WhatsApp en{' '}
+                            <Link to="/perfil" className="text-portal-accent underline">
+                              Mi Perfil
+                            </Link>{' '}
+                            para consultar tu mochila y mascota reales aquí.
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="flex flex-col gap-3">
+                          {/* Mascota activa */}
+                          <div className="bg-portal-inner border border-portal-inner-border rounded-xl p-3 flex items-center justify-between gap-3 text-xs">
+                            <div className="flex items-center gap-2.5 min-w-0">
+                              <span
+                                className="material-symbols-outlined text-[20px] text-portal-accent shrink-0"
+                                aria-hidden="true"
+                              >
+                                pets
+                              </span>
+                              <div className="min-w-0">
+                                <span className="font-display font-bold text-portal-text block truncate">
+                                  {playerSummary.mascota
+                                    ? playerSummary.mascota.nombre ||
+                                      playerSummary.mascota.tipo ||
+                                      'Mascota'
+                                    : 'Sin mascota'}
+                                </span>
+                                <span className="font-portal-mono text-[10px] text-portal-muted block truncate">
+                                  {playerSummary.mascota
+                                    ? [
+                                        playerSummary.mascota.tipo,
+                                        playerSummary.mascota.nivel !== undefined &&
+                                        playerSummary.mascota.nivel !== null
+                                          ? `Nv. ${fmtNum(playerSummary.mascota.nivel)}`
+                                          : null,
+                                      ]
+                                        .filter(Boolean)
+                                        .join(' · ') || 'Compañero activo'
+                                    : 'Usa /incubar en Meowl'}
+                                </span>
+                              </div>
+                            </div>
+                            {playerSummary.mascota && (
+                              <span className="font-portal-mono text-[10px] px-2 py-0.5 rounded-full bg-portal-surface border border-portal-border text-portal-success shrink-0 tabular-nums">
+                                Hambre {fmtNum(playerSummary.mascota.hambre ?? 0)}%
+                              </span>
+                            )}
+                          </div>
+
+                          {/* Inventario */}
+                          <div className="flex flex-col gap-1.5">
+                            <div className="flex items-center justify-between text-[10px] font-portal-mono uppercase text-portal-muted">
+                              <span>Ítems en mochila</span>
+                              <span>{fmtNum(playerSummary.inventoryItems.length)} tipos</span>
+                            </div>
+
+                            {playerSummary.inventoryItems.length === 0 ? (
+                              <p className="text-xs text-portal-muted bg-portal-inner border border-portal-inner-border rounded-xl px-3 py-2.5">
+                                Tu mochila está vacía por ahora.
+                              </p>
+                            ) : (
+                              <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-48 overflow-y-auto pr-1">
+                                {playerSummary.inventoryItems.map((item) => (
+                                  <li
+                                    key={item.key}
+                                    className="bg-portal-inner border border-portal-inner-border rounded-lg px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                                  >
+                                    <span className="text-portal-text truncate">{item.nombre}</span>
+                                    <span className="font-portal-mono text-[11px] font-bold text-portal-accent shrink-0 tabular-nums">
+                                      x{fmtNum(item.cantidad)}
+                                    </span>
+                                  </li>
+                                ))}
+                              </ul>
+                            )}
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
+
+                  {/* 7. Ayuda de Controles */}
                   {activeDialog === 'controls' && (
                     <>
                       <header className="flex items-start justify-between gap-2 pb-2.5 border-b border-portal-border">
@@ -1571,21 +1928,26 @@ const Meowl2D = () => {
                             Escritorio (Teclado)
                           </span>
                           <p className="text-portal-text">• <strong>WASD / Flechas:</strong> Moverse</p>
-                          <p className="text-portal-text">• <strong>E / Espacio:</strong> Interactuar</p>
-                          <p className="text-portal-text">• <strong>Escape:</strong> Cerrar diálogos</p>
+                          <p className="text-portal-text">• <strong>Shift:</strong> Correr (Plaza) / Dash (Arcade)</p>
+                          <p className="text-portal-text">• <strong>E / Espacio:</strong> Interactuar / Pulso</p>
+                          <p className="text-portal-text">• <strong>T / I:</strong> Chat y Mochila (Plaza)</p>
+                          <p className="text-portal-text">• <strong>Escape:</strong> Cerrar / Salir fullscreen</p>
                         </div>
                         <div className="bg-portal-inner border border-portal-inner-border rounded-xl p-3 flex flex-col gap-1.5">
                           <span className="font-portal-mono text-[10px] uppercase text-portal-accent">
                             Móvil (Táctil)
                           </span>
                           <p className="text-portal-text">
-                            • <strong>Joystick izquierdo:</strong> Caminar en 360°
+                            • <strong>Mitad izquierda:</strong> Joystick flotante 360°
                           </p>
                           <p className="text-portal-text">
-                            • <strong>Botón A derecho:</strong> Interactuar (multitouch)
+                            • <strong>Botón A:</strong> Interactuar (Plaza) / Pulso (Arcade)
                           </p>
                           <p className="text-portal-text">
-                            • <strong>Retirarse:</strong> Disponible tras 5s en Arcade
+                            • <strong>Botón B:</strong> Correr (Plaza) / Dash (Arcade)
+                          </p>
+                          <p className="text-portal-text">
+                            • <strong>Chat / Mochila:</strong> Iconos arriba a la derecha
                           </p>
                         </div>
                       </div>
@@ -1732,10 +2094,10 @@ const Meowl2D = () => {
         {/* Barra inferior de pistas rápidas en escritorio */}
         <footer className="hidden lg:flex items-center justify-between gap-4 text-[11px] font-portal-mono text-portal-muted px-1">
           <span>
-            WASD / Flechas: moverse · E / Espacio: interactuar · Esc: cerrar diálogo
+            WASD: mover · Shift: correr/dash · E/Espacio: interactuar/pulso · T: chat · I: mochila
           </span>
           <span>
-            {activePalette.label} ({themePref === 'auto' ? 'Auto · México' : activeTheme === 'day' ? 'Manual · Día' : 'Manual · Noche'})
+            {activePalette.label} ({themePref === 'auto' ? 'Auto · México' : 'Manual'})
           </span>
         </footer>
       </div>

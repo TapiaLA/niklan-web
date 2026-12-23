@@ -82,9 +82,12 @@ export const createMeowl2DGame = ({
   let destroyed = false;
   let ready = false;
   let dialogOpen = false;
+  let sprintHeld = false;
   let actionHandler = null;
+  let dashHandler = null;
   let retireHandler = null;
   let resizeHandler = null;
+  let chatBubbleHandler = null;
   let resizeDebounceTimer = null;
   let resizeObserver = null;
   let k = null;
@@ -159,6 +162,7 @@ export const createMeowl2DGame = ({
     getProfile: () => normalizedProfile,
     getTheme: () => theme,
     isDialogOpen: () => dialogOpen,
+    isSprintHeld: () => sprintHeld,
     getAnalogInput: () => analogInput,
     onInteract: (id) => {
       if (!destroyed && onInteract) onInteract(id);
@@ -175,11 +179,17 @@ export const createMeowl2DGame = ({
     setActionHandler: (fn) => {
       actionHandler = fn;
     },
+    setDashHandler: (fn) => {
+      dashHandler = fn;
+    },
     setRetireHandler: (fn) => {
       retireHandler = fn;
     },
     setResizeHandler: (fn) => {
       resizeHandler = fn;
+    },
+    setChatBubbleHandler: (fn) => {
+      chatBubbleHandler = fn;
     },
   };
 
@@ -256,16 +266,22 @@ export const createMeowl2DGame = ({
       if (destroyed || !ready) return;
       analogInput.x = 0;
       analogInput.y = 0;
+      sprintHeld = false;
+      dashHandler = null;
       retireHandler = null;
       resizeHandler = null;
+      chatBubbleHandler = null;
       k.go('plaza');
     },
     goToArcade: () => {
       if (destroyed || !ready) return;
       analogInput.x = 0;
       analogInput.y = 0;
+      sprintHeld = false;
       actionHandler = null;
+      dashHandler = null;
       resizeHandler = null;
+      chatBubbleHandler = null;
       k.go('arcade');
     },
     retireArcade: () => {
@@ -277,7 +293,11 @@ export const createMeowl2DGame = ({
       if (dialogOpen) {
         analogInput.x = 0;
         analogInput.y = 0;
+        sprintHeld = false;
       }
+    },
+    setSprintHeld: (held) => {
+      sprintHeld = Boolean(held);
     },
     setAnalogInput: ({ x = 0, y = 0 } = {}) => {
       analogInput.x = Number.isFinite(x) ? x : 0;
@@ -292,6 +312,16 @@ export const createMeowl2DGame = ({
         actionHandler();
       }
     },
+    triggerDash: () => {
+      if (!destroyed && !dialogOpen && dashHandler) {
+        dashHandler();
+      }
+    },
+    showChatBubble: (text) => {
+      if (!destroyed && chatBubbleHandler) {
+        chatBubbleHandler(text);
+      }
+    },
     syncViewport: () => {
       scheduleViewportSync();
     },
@@ -299,8 +329,10 @@ export const createMeowl2DGame = ({
       if (destroyed) return;
       destroyed = true;
       actionHandler = null;
+      dashHandler = null;
       retireHandler = null;
       resizeHandler = null;
+      chatBubbleHandler = null;
       if (resizeDebounceTimer) {
         window.clearTimeout(resizeDebounceTimer);
         resizeDebounceTimer = null;

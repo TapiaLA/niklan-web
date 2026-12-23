@@ -13,6 +13,7 @@ import {
 } from '../mapData';
 
 const PLAYER_SPEED = 152;
+const SPRINT_SPEED = 232;
 const PLAYER_HALF_W = 10;
 const PLAYER_HALF_H = 7;
 
@@ -168,6 +169,34 @@ export const registerPlazaScene = (k, bridge) => {
       k.z(9001),
     ]);
 
+    // Burbuja local de chat temporal sobre el personaje (vista previa Alpha 0.2)
+    let chatBubbleTimer = 0;
+    const chatBg = k.add([
+      k.rect(120, 20, { radius: 6 }),
+      k.pos(player.pos.x, player.pos.y - 76),
+      k.anchor('center'),
+      k.color(pal.labelBgRgb[0], pal.labelBgRgb[1], pal.labelBgRgb[2]),
+      k.outline(1, k.Color.fromHex(pal.cyan)),
+      k.opacity(0),
+      k.z(9200),
+    ]);
+    const chatText = k.add([
+      k.text('', { size: 10 }),
+      k.pos(player.pos.x, player.pos.y - 76),
+      k.anchor('center'),
+      k.color(k.rgb(248, 250, 252)),
+      k.opacity(0),
+      k.z(9201),
+    ]);
+
+    bridge.setChatBubbleHandler((rawMsg) => {
+      const clean = String(rawMsg || '').trim().slice(0, 36);
+      if (!clean) return;
+      chatText.text = escapeKaplayText(clean);
+      chatBg.width = Math.max(76, clean.length * 6.4 + 16);
+      chatBubbleTimer = 4.0;
+    });
+
     // 7. Mascota acompañante (sigue a ~1 tile usando historial de posiciones)
     let pet = null;
     const trail = [];
@@ -301,11 +330,14 @@ export const registerPlazaScene = (k, bridge) => {
 
       const moveMag = Math.hypot(mx, my);
       const movingNow = moveMag > 0.01;
+      const isSprinting =
+        !dialogOpen && (k.isKeyDown('shift') || bridge.isSprintHeld());
+      const currentSpeed = isSprinting ? SPRINT_SPEED : PLAYER_SPEED;
 
       if (movingNow) {
         const clampedMag = Math.min(1, moveMag);
-        const stepX = (mx / moveMag) * clampedMag * PLAYER_SPEED * dt;
-        const stepY = (my / moveMag) * clampedMag * PLAYER_SPEED * dt;
+        const stepX = (mx / moveMag) * clampedMag * currentSpeed * dt;
+        const stepY = (my / moveMag) * clampedMag * currentSpeed * dt;
 
         // Deslizamiento independiente en ejes X e Y para movimiento limpio en 360°
         if (canStandAt(player.pos.x + stepX, player.pos.y)) {
@@ -346,12 +378,26 @@ export const registerPlazaScene = (k, bridge) => {
         player.play(`idle_${facing}`);
       }
 
-      // Y-Sorting real del jugador y actualización de etiqueta
+      // Y-Sorting real del jugador y actualización de etiqueta + burbuja de chat
       player.z = Math.floor(player.pos.y);
       nameBg.pos.x = player.pos.x;
       nameBg.pos.y = player.pos.y - 54;
       nameLabel.pos.x = player.pos.x;
       nameLabel.pos.y = player.pos.y - 54;
+
+      if (chatBubbleTimer > 0) {
+        chatBubbleTimer = Math.max(0, chatBubbleTimer - dt);
+        const fade = chatBubbleTimer < 0.6 ? chatBubbleTimer / 0.6 : 1;
+        chatBg.pos.x = player.pos.x;
+        chatBg.pos.y = player.pos.y - 76;
+        chatBg.opacity = 0.9 * fade;
+        chatText.pos.x = player.pos.x;
+        chatText.pos.y = player.pos.y - 76;
+        chatText.opacity = fade;
+      } else {
+        chatBg.opacity = 0;
+        chatText.opacity = 0;
+      }
 
       // Mascota siguiendo ~1 tile detrás (estilo Pikachu en Pokémon Amarillo)
       if (pet && trail.length > 0) {

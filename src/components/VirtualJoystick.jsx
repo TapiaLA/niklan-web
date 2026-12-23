@@ -1,9 +1,11 @@
 import { useEffect, useRef } from 'react';
 
-const BASE_SIZE = 116; // px (rango 112px–120px)
+const BASE_SIZE = 112; // px
+const BASE_HALF = BASE_SIZE / 2;
 const KNOB_SIZE = 44; // px
-const MAX_RADIUS = 36; // px de desplazamiento máximo desde el centro
+const MAX_RADIUS = 38; // px
 const DEADZONE = 0.15;
+const EDGE_MARGIN = 10; // px para que el aro nunca se corte en los bordes
 
 const TOUCH_LOCK_STYLE = {
   touchAction: 'none',
@@ -12,16 +14,21 @@ const TOUCH_LOCK_STYLE = {
   WebkitTouchCallout: 'none',
 };
 
+const clamp = (val, min, max) => Math.max(min, Math.min(max, val));
+
 /**
- * Joystick virtual analógico multitouch (compatible con Safari iOS 15).
- * Rastrea touch.identifier para permitir mover con el pulgar izquierdo
- * mientras se pulsa el botón A con el pulgar derecho simultáneamente.
+ * Joystick virtual flotante automático (mitad izquierda del contenedor).
+ * - Oculto en reposo; aparece justo donde se apoya el pulgar (con margen seguro).
+ * - Rastreo estricto por touch.identifier para multitouch fluido con A/B en Safari iOS 15.
+ * - Cero re-renders de React durante el arrastre.
  */
-const VirtualJoystick = ({ onChange, disabled = false }) => {
-  const baseRef = useRef(null);
+const VirtualJoystick = ({ onChange, disabled = false, topInset = 52 }) => {
+  const zoneRef = useRef(null);
+  const ringRef = useRef(null);
   const knobRef = useRef(null);
   const activeTouchIdRef = useRef(null);
   const mouseActiveRef = useRef(false);
+  const originRef = useRef({ clientX: 0, clientY: 0 });
   const onChangeRef = useRef(onChange);
 
   useEffect(() => {
@@ -29,19 +36,25 @@ const VirtualJoystick = ({ onChange, disabled = false }) => {
   }, [onChange]);
 
   useEffect(() => {
-    const baseEl = baseRef.current;
+    const zoneEl = zoneRef.current;
+    const ringEl = ringRef.current;
     const knobEl = knobRef.current;
-    if (!baseEl || !knobEl) return;
+    if (!zoneEl || !ringEl || !knobEl) return;
 
-    const setKnobOffset = (ox, oy, active) => {
+    const showRingAt = (relX, relY) => {
+      ringEl.style.transform = `translate3d(${relX - BASE_HALF}px, ${relY - BASE_HALF}px, 0)`;
+      ringEl.style.opacity = '1';
+    };
+
+    const setKnobOffset = (ox, oy) => {
       knobEl.style.transform = `translate3d(${ox}px, ${oy}px, 0)`;
-      knobEl.style.opacity = active ? '1' : '0.88';
     };
 
     const resetStick = () => {
       activeTouchIdRef.current = null;
       mouseActiveRef.current = false;
-      setKnobOffset(0, 0, false);
+      ringEl.style.opacity = '0';
+      setKnobOffset(0, 0);
       if (onChangeRef.current) {
         onChangeRef.current({ x: 0, y: 0 });
       }
@@ -52,16 +65,36 @@ const VirtualJoystick = ({ onChange, disabled = false }) => {
       return;
     }
 
-    const updateFromClientPoint = (clientX, clientY) => {
-      const rect = baseEl.getBoundingClientRect();
-      const cx = rect.left + rect.width / 2;
-      const cy = rect.top + rect.height / 2;
-      const dx = clientX - cx;
-      const dy = clientY - cy;
+    const startAt = (clientX, clientY) => {
+      const rect = zoneEl.getBoundingClientRect();
+      const minX = BASE_HALF + EDGE_MARGIN;
+      const maxX = Math.max(minX, rect.width - BASE_HALF - EDGE_MARGIN);
+      const minY = BASE_HALF + EDGE_MARGIN;
+      const maxY = Math.max(minY, rect.height - BASE_HALF - EDGE_MARGIN);
+
+      const relX = clamp(clientX - rect.left, minX, maxX);
+      const relY = clamp(clientY - rect.top, minY, maxY);
+
+      // Guardamos el centro efectivo en coordenadas de viewport para calcular el arrastre
+      originRef.current = {
+        clientX: rect.left + relX,
+        clientY: rect.top + relY,
+      };
+
+      showRingAt(relX, relY);
+      setKnobOffset(0, 0);
+      if (onChangeRef.current) {
+        onChangeRef.current({ x: 0, y: 0 });
+      }
+    };
+
+    const moveTo = (clientX, clientY) => {
+      const dx = clientX - originRef.current.clientX;
+      const dy = clientY - originRef.current.clientY;
       const dist = Math.hypot(dx, dy);
 
       if (dist < 0.001) {
-        setKnobOffset(0, 0, true);
+        setKnobOffset(0, 0);
         if (onChangeRef.current) onChangeRef.current({ x: 0, y: 0 });
         return;
       }
@@ -70,7 +103,7 @@ const VirtualJoystick = ({ onChange, disabled = false }) => {
       const nx = dx / dist;
       const ny = dy / dist;
 
-      setKnobOffset(nx * clampedDist, ny * clampedDist, true);
+      setKnobOffset(nx * clampedDist, ny * clampedDist);
 
       const rawMag = clampedDist / MAX_RADIUS;
       if (rawMag < DEADZONE) {
@@ -78,7 +111,6 @@ const VirtualJoystick = ({ onChange, disabled = false }) => {
         return;
       }
 
-      // Reescalar suavemente fuera de la deadzone a [0, 1]
       const scaledMag = Math.min(1, (rawMag - DEADZONE) / (1 - DEADZONE));
       if (onChangeRef.current) {
         onChangeRef.current({
@@ -88,14 +120,14 @@ const VirtualJoystick = ({ onChange, disabled = false }) => {
       }
     };
 
-    // --- Eventos Táctiles nativos (passive: false para bloquear scroll/zoom en iOS 15) ---
+    // --- Eventos táctiles nativos (passive: false para iOS 15) ---
     const handleTouchStart = (event) => {
       if (activeTouchIdRef.current !== null) return;
       const touch = event.changedTouches && event.changedTouches[0];
       if (!touch) return;
       event.preventDefault();
       activeTouchIdRef.current = touch.identifier;
-      updateFromClientPoint(touch.clientX, touch.clientY);
+      startAt(touch.clientX, touch.clientY);
     };
 
     const handleTouchMove = (event) => {
@@ -104,7 +136,7 @@ const VirtualJoystick = ({ onChange, disabled = false }) => {
       for (let i = 0; i < touches.length; i++) {
         if (touches[i].identifier === activeTouchIdRef.current) {
           event.preventDefault();
-          updateFromClientPoint(touches[i].clientX, touches[i].clientY);
+          moveTo(touches[i].clientX, touches[i].clientY);
           return;
         }
       }
@@ -122,18 +154,18 @@ const VirtualJoystick = ({ onChange, disabled = false }) => {
       }
     };
 
-    // --- Respaldo para mouse / puntero en escritorio o tablets híbridas ---
+    // --- Respaldo para mouse / puntero en dispositivos híbridos ---
     const handleMouseDown = (event) => {
       if (activeTouchIdRef.current !== null || event.button !== 0) return;
       event.preventDefault();
       mouseActiveRef.current = true;
-      updateFromClientPoint(event.clientX, event.clientY);
+      startAt(event.clientX, event.clientY);
     };
 
     const handleWindowMouseMove = (event) => {
       if (!mouseActiveRef.current) return;
       event.preventDefault();
-      updateFromClientPoint(event.clientX, event.clientY);
+      moveTo(event.clientX, event.clientY);
     };
 
     const handleWindowMouseUp = () => {
@@ -141,21 +173,21 @@ const VirtualJoystick = ({ onChange, disabled = false }) => {
       resetStick();
     };
 
-    baseEl.addEventListener('touchstart', handleTouchStart, { passive: false });
-    baseEl.addEventListener('touchmove', handleTouchMove, { passive: false });
-    baseEl.addEventListener('touchend', handleTouchEndOrCancel, { passive: false });
-    baseEl.addEventListener('touchcancel', handleTouchEndOrCancel, { passive: false });
-    baseEl.addEventListener('mousedown', handleMouseDown);
+    zoneEl.addEventListener('touchstart', handleTouchStart, { passive: false });
+    zoneEl.addEventListener('touchmove', handleTouchMove, { passive: false });
+    zoneEl.addEventListener('touchend', handleTouchEndOrCancel, { passive: false });
+    zoneEl.addEventListener('touchcancel', handleTouchEndOrCancel, { passive: false });
+    zoneEl.addEventListener('mousedown', handleMouseDown);
     window.addEventListener('mousemove', handleWindowMouseMove);
     window.addEventListener('mouseup', handleWindowMouseUp);
 
     return () => {
       resetStick();
-      baseEl.removeEventListener('touchstart', handleTouchStart);
-      baseEl.removeEventListener('touchmove', handleTouchMove);
-      baseEl.removeEventListener('touchend', handleTouchEndOrCancel);
-      baseEl.removeEventListener('touchcancel', handleTouchEndOrCancel);
-      baseEl.removeEventListener('mousedown', handleMouseDown);
+      zoneEl.removeEventListener('touchstart', handleTouchStart);
+      zoneEl.removeEventListener('touchmove', handleTouchMove);
+      zoneEl.removeEventListener('touchend', handleTouchEndOrCancel);
+      zoneEl.removeEventListener('touchcancel', handleTouchEndOrCancel);
+      zoneEl.removeEventListener('mousedown', handleMouseDown);
       window.removeEventListener('mousemove', handleWindowMouseMove);
       window.removeEventListener('mouseup', handleWindowMouseUp);
     };
@@ -163,50 +195,39 @@ const VirtualJoystick = ({ onChange, disabled = false }) => {
 
   return (
     <div
-      ref={baseRef}
+      ref={zoneRef}
       role="application"
-      aria-label="Joystick virtual de movimiento"
+      aria-label="Zona de joystick virtual flotante"
       onContextMenu={(e) => e.preventDefault()}
       style={{
         ...TOUCH_LOCK_STYLE,
-        width: `${BASE_SIZE}px`,
-        height: `${BASE_SIZE}px`,
+        top: `${topInset}px`,
       }}
-      className="relative rounded-full bg-portal-surface/55 backdrop-blur-sm border border-portal-border/90 shadow-xl flex items-center justify-center"
+      className="absolute left-0 bottom-0 w-1/2 z-10 overflow-hidden"
     >
-      {/* Anillo interior y guías direccionales sutiles */}
+      {/* Aro flotante dinámico (oculto mientras no se toca) */}
       <div
-        className="w-16 h-16 rounded-full border border-portal-border/45 pointer-events-none"
-        aria-hidden="true"
-      />
-      <span
-        className="absolute top-2 left-1/2 -translate-x-1/2 w-1 h-1.5 rounded-full bg-portal-muted/45 pointer-events-none"
-        aria-hidden="true"
-      />
-      <span
-        className="absolute bottom-2 left-1/2 -translate-x-1/2 w-1 h-1.5 rounded-full bg-portal-muted/45 pointer-events-none"
-        aria-hidden="true"
-      />
-      <span
-        className="absolute left-2 top-1/2 -translate-y-1/2 w-1.5 h-1 rounded-full bg-portal-muted/45 pointer-events-none"
-        aria-hidden="true"
-      />
-      <span
-        className="absolute right-2 top-1/2 -translate-y-1/2 w-1.5 h-1 rounded-full bg-portal-muted/45 pointer-events-none"
-        aria-hidden="true"
-      />
-
-      {/* Perilla móvil (44px) */}
-      <div
-        ref={knobRef}
+        ref={ringRef}
         aria-hidden="true"
         style={{
-          width: `${KNOB_SIZE}px`,
-          height: `${KNOB_SIZE}px`,
-          transform: 'translate3d(0px, 0px, 0px)',
+          width: `${BASE_SIZE}px`,
+          height: `${BASE_SIZE}px`,
+          opacity: 0,
+          transform: 'translate3d(-999px, -999px, 0)',
         }}
-        className="absolute rounded-full bg-portal-accent/85 border-2 border-portal-accent shadow-[0_0_16px_rgba(103,232,249,0.35)] pointer-events-none will-change-transform"
-      />
+        className="absolute top-0 left-0 rounded-full bg-portal-surface/55 backdrop-blur-sm border border-portal-accent/55 shadow-xl flex items-center justify-center pointer-events-none transition-opacity duration-150 will-change-transform"
+      >
+        <div className="w-14 h-14 rounded-full border border-portal-border/50 pointer-events-none" />
+        <div
+          ref={knobRef}
+          style={{
+            width: `${KNOB_SIZE}px`,
+            height: `${KNOB_SIZE}px`,
+            transform: 'translate3d(0px, 0px, 0px)',
+          }}
+          className="absolute rounded-full bg-portal-accent/90 border-2 border-portal-accent shadow-[0_0_16px_rgba(103,232,249,0.4)] pointer-events-none will-change-transform"
+        />
+      </div>
     </div>
   );
 };

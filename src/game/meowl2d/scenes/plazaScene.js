@@ -238,10 +238,16 @@ export const registerPlazaScene = (k, bridge) => {
     k.onKeyPress('space', triggerInteract);
     bridge.setActionHandler(triggerInteract);
 
-    // Posicionar cámara inicial sin salto
-    const computeClampedCam = (targetX, targetY) => {
-      const vw = k.width();
+    // Escala y cámara responsivas (nítidas en portrait y landscape móvil)
+    const getPlazaScale = () => {
       const vh = k.height();
+      return vh < 340 ? 0.85 : 1;
+    };
+
+    const computeClampedCam = (targetX, targetY) => {
+      const scale = getPlazaScale();
+      const vw = k.width() / scale;
+      const vh = k.height() / scale;
       const cx =
         vw >= MAP_WIDTH_PX
           ? MAP_WIDTH_PX / 2
@@ -253,33 +259,55 @@ export const registerPlazaScene = (k, bridge) => {
       return k.vec2(cx, cy);
     };
 
+    const applyPlazaViewport = () => {
+      const scale = getPlazaScale();
+      if (typeof k.setCamScale === 'function') {
+        k.setCamScale(scale);
+      }
+      camCurrent = computeClampedCam(player.pos.x, player.pos.y - 16);
+      k.camPos(camCurrent);
+    };
+
     let camCurrent = computeClampedCam(player.pos.x, player.pos.y - 16);
-    k.camPos(camCurrent);
+    applyPlazaViewport();
+    bridge.setResizeHandler(applyPlazaViewport);
 
     // Loop principal de la Plaza
     k.onUpdate(() => {
       const dt = Math.min(k.dt(), 0.05);
       const dialogOpen = bridge.isDialogOpen();
 
-      let dx = 0;
-      let dy = 0;
+      let mx = 0;
+      let my = 0;
 
       if (!dialogOpen) {
-        const vInput = bridge.getVirtualInput();
-        if (k.isKeyDown('left') || k.isKeyDown('a') || vInput.left) dx -= 1;
-        if (k.isKeyDown('right') || k.isKeyDown('d') || vInput.right) dx += 1;
-        if (k.isKeyDown('up') || k.isKeyDown('w') || vInput.up) dy -= 1;
-        if (k.isKeyDown('down') || k.isKeyDown('s') || vInput.down) dy += 1;
+        let kx = 0;
+        let ky = 0;
+        if (k.isKeyDown('left') || k.isKeyDown('a')) kx -= 1;
+        if (k.isKeyDown('right') || k.isKeyDown('d')) kx += 1;
+        if (k.isKeyDown('up') || k.isKeyDown('w')) ky -= 1;
+        if (k.isKeyDown('down') || k.isKeyDown('s')) ky += 1;
+
+        if (kx !== 0 || ky !== 0) {
+          const kLen = Math.hypot(kx, ky);
+          mx = kx / kLen;
+          my = ky / kLen;
+        } else {
+          const stick = bridge.getAnalogInput();
+          mx = stick.x;
+          my = stick.y;
+        }
       }
 
-      const movingNow = dx !== 0 || dy !== 0;
+      const moveMag = Math.hypot(mx, my);
+      const movingNow = moveMag > 0.01;
 
       if (movingNow) {
-        const len = Math.hypot(dx, dy);
-        const stepX = (dx / len) * PLAYER_SPEED * dt;
-        const stepY = (dy / len) * PLAYER_SPEED * dt;
+        const clampedMag = Math.min(1, moveMag);
+        const stepX = (mx / moveMag) * clampedMag * PLAYER_SPEED * dt;
+        const stepY = (my / moveMag) * clampedMag * PLAYER_SPEED * dt;
 
-        // Deslizamiento independiente en ejes X e Y para movimiento limpio
+        // Deslizamiento independiente en ejes X e Y para movimiento limpio en 360°
         if (canStandAt(player.pos.x + stepX, player.pos.y)) {
           player.pos.x += stepX;
         }
@@ -287,12 +315,13 @@ export const registerPlazaScene = (k, bridge) => {
           player.pos.y += stepY;
         }
 
+        // Dirección del sprite según el eje dominante
         const nextFacing =
-          Math.abs(dx) > Math.abs(dy)
-            ? dx < 0
+          Math.abs(mx) >= Math.abs(my)
+            ? mx < 0
               ? 'left'
               : 'right'
-            : dy < 0
+            : my < 0
               ? 'up'
               : 'down';
 

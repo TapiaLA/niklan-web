@@ -42,7 +42,8 @@ const isMobileOrIOSDevice = () => {
 
 /**
  * Monta una instancia aislada de KAPLAY sobre un <canvas> explícito de React
- * con limpieza estricta compatible con React StrictMode y Safari iOS 15.
+ * con soporte de joystick analógico 360°, redimensionado limpio sin reiniciar
+ * escenas y limpieza estricta compatible con React StrictMode y Safari iOS 15.
  */
 export const createMeowl2DGame = ({
   canvasEl,
@@ -62,27 +63,30 @@ export const createMeowl2DGame = ({
 
   const pal = getThemePalette(theme);
   const rect = containerEl.getBoundingClientRect();
-  const initialW = Math.max(320, Math.round(rect.width || containerEl.clientWidth || 360));
-  const initialH = Math.max(320, Math.round(rect.height || containerEl.clientHeight || 420));
+  const initialW = Math.max(280, Math.round(rect.width || containerEl.clientWidth || 360));
+  const initialH = Math.max(240, Math.round(rect.height || containerEl.clientHeight || 400));
 
-  // Dimensiones explícitas del <canvas> antes de inicializar WebGL (nunca 0x0 en Safari iOS 15)
-  canvasEl.width = initialW;
-  canvasEl.height = initialH;
+  const pixelDensity = isMobileOrIOSDevice()
+    ? 1
+    : Math.min(window.devicePixelRatio || 1, 2);
+
+  // Dimensiones explícitas antes de inicializar WebGL (nunca 0x0 en Safari iOS 15)
+  canvasEl.width = initialW * pixelDensity;
+  canvasEl.height = initialH * pixelDensity;
   canvasEl.style.display = 'block';
   canvasEl.style.width = '100%';
   canvasEl.style.height = '100%';
   canvasEl.style.imageRendering = 'pixelated';
   canvasEl.style.touchAction = 'none';
 
-  const pixelDensity = isMobileOrIOSDevice()
-    ? 1
-    : Math.min(window.devicePixelRatio || 1, 2);
-
   let destroyed = false;
   let ready = false;
   let dialogOpen = false;
   let actionHandler = null;
   let retireHandler = null;
+  let resizeHandler = null;
+  let resizeDebounceTimer = null;
+  let resizeObserver = null;
   let k = null;
 
   const reportError = (err, fallbackMsg) => {
@@ -107,11 +111,11 @@ export const createMeowl2DGame = ({
   canvasEl.addEventListener('webglcontextlost', handleContextLost, false);
 
   try {
+    // Omitimos width/height fijos para que KAPLAY redimensione automáticamente el
+    // framebuffer y k.width()/k.height() al rotar o entrar/salir de fullscreen sin reiniciar escenas
     k = kaplay({
       global: false,
       canvas: canvasEl,
-      width: initialW,
-      height: initialH,
       crisp: true,
       pixelDensity,
       background: pal.bgRgb,
@@ -125,19 +129,14 @@ export const createMeowl2DGame = ({
     return null;
   }
 
-  // Reenviar cualquier error de runtime de KAPLAY a la red de seguridad en React
   if (typeof k.onError === 'function') {
     k.onError((err) => {
       reportError(err, 'Ocurrió un error gráfico en el motor 2D.');
     });
   }
 
-  const virtualInput = {
-    up: false,
-    down: false,
-    left: false,
-    right: false,
-  };
+  // Vector analógico continuo [-1, 1] alimentado por VirtualJoystick
+  const analogInput = { x: 0, y: 0 };
 
   const cloakTheme = resolvePlayerCloakTheme({
     nivel: profile?.nivel ?? 1,
@@ -160,7 +159,7 @@ export const createMeowl2DGame = ({
     getProfile: () => normalizedProfile,
     getTheme: () => theme,
     isDialogOpen: () => dialogOpen,
-    getVirtualInput: () => virtualInput,
+    getAnalogInput: () => analogInput,
     onInteract: (id) => {
       if (!destroyed && onInteract) onInteract(id);
     },
@@ -179,7 +178,42 @@ export const createMeowl2DGame = ({
     setRetireHandler: (fn) => {
       retireHandler = fn;
     },
+    setResizeHandler: (fn) => {
+      resizeHandler = fn;
+    },
   };
+
+  // Sincronizar cámara y viewport tras giro de pantalla / fullscreen (debounce 150ms para Safari iOS)
+  const scheduleViewportSync = () => {
+    if (destroyed) return;
+    if (resizeDebounceTimer) {
+      window.clearTimeout(resizeDebounceTimer);
+    }
+    resizeDebounceTimer = window.setTimeout(() => {
+      resizeDebounceTimer = null;
+      if (destroyed || !ready) return;
+      if (resizeHandler) {
+        resizeHandler();
+      }
+    }, 150);
+  };
+
+  if (typeof k.onResize === 'function') {
+    k.onResize(() => {
+      if (!destroyed && ready && resizeHandler) {
+        resizeHandler();
+      }
+    });
+  }
+
+  if (typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(() => {
+      scheduleViewportSync();
+    });
+    resizeObserver.observe(containerEl);
+  }
+  window.addEventListener('resize', scheduleViewportSync);
+  window.addEventListener('orientationchange', scheduleViewportSync);
 
   // Prevenir scroll accidental con flechas o barra espaciadora mientras se juega
   const handleWindowKeyDown = (event) => {
@@ -220,20 +254,18 @@ export const createMeowl2DGame = ({
   return {
     goToPlaza: () => {
       if (destroyed || !ready) return;
-      virtualInput.up = false;
-      virtualInput.down = false;
-      virtualInput.left = false;
-      virtualInput.right = false;
+      analogInput.x = 0;
+      analogInput.y = 0;
       retireHandler = null;
+      resizeHandler = null;
       k.go('plaza');
     },
     goToArcade: () => {
       if (destroyed || !ready) return;
-      virtualInput.up = false;
-      virtualInput.down = false;
-      virtualInput.left = false;
-      virtualInput.right = false;
+      analogInput.x = 0;
+      analogInput.y = 0;
       actionHandler = null;
+      resizeHandler = null;
       k.go('arcade');
     },
     retireArcade: () => {
@@ -243,33 +275,42 @@ export const createMeowl2DGame = ({
     setDialogOpen: (open) => {
       dialogOpen = Boolean(open);
       if (dialogOpen) {
-        virtualInput.up = false;
-        virtualInput.down = false;
-        virtualInput.left = false;
-        virtualInput.right = false;
+        analogInput.x = 0;
+        analogInput.y = 0;
       }
     },
-    setVirtualDir: (dir, active) => {
-      if (dir in virtualInput) {
-        virtualInput[dir] = Boolean(active);
-      }
+    setAnalogInput: ({ x = 0, y = 0 } = {}) => {
+      analogInput.x = Number.isFinite(x) ? x : 0;
+      analogInput.y = Number.isFinite(y) ? y : 0;
     },
-    clearVirtualInput: () => {
-      virtualInput.up = false;
-      virtualInput.down = false;
-      virtualInput.left = false;
-      virtualInput.right = false;
+    clearAnalogInput: () => {
+      analogInput.x = 0;
+      analogInput.y = 0;
     },
     triggerAction: () => {
       if (!destroyed && !dialogOpen && actionHandler) {
         actionHandler();
       }
     },
+    syncViewport: () => {
+      scheduleViewportSync();
+    },
     destroy: () => {
       if (destroyed) return;
       destroyed = true;
       actionHandler = null;
       retireHandler = null;
+      resizeHandler = null;
+      if (resizeDebounceTimer) {
+        window.clearTimeout(resizeDebounceTimer);
+        resizeDebounceTimer = null;
+      }
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+        resizeObserver = null;
+      }
+      window.removeEventListener('resize', scheduleViewportSync);
+      window.removeEventListener('orientationchange', scheduleViewportSync);
       window.removeEventListener('keydown', handleWindowKeyDown);
       canvasEl.removeEventListener('webglcontextlost', handleContextLost, false);
       try {

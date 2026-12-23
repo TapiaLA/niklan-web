@@ -214,17 +214,18 @@ export const registerArcadeScene = (k, bridge) => {
     spawnEnemy();
     emitHud();
 
-    // Cámara centrada en la arena
+    // Cámara auto-escalada para que TODA la arena (640x448) siempre sea visible en vertical y horizontal
     const updateArenaCamera = () => {
-      const vw = k.width();
-      const vh = k.height();
-      const cx =
-        vw >= ARENA_W ? ARENA_W / 2 : clamp(player.pos.x, vw / 2, ARENA_W - vw / 2);
-      const cy =
-        vh >= ARENA_H ? ARENA_H / 2 : clamp(player.pos.y - 16, vh / 2, ARENA_H - vh / 2);
-      k.camPos(k.vec2(cx, cy));
+      const vw = Math.max(1, k.width());
+      const vh = Math.max(1, k.height());
+      const fitScale = clamp(Math.min((vw - 12) / ARENA_W, (vh - 12) / ARENA_H), 0.45, 1.2);
+      if (typeof k.setCamScale === 'function') {
+        k.setCamScale(fitScale);
+      }
+      k.camPos(k.vec2(ARENA_W / 2, ARENA_H / 2));
     };
     updateArenaCamera();
+    bridge.setResizeHandler(updateArenaCamera);
 
     k.onUpdate(() => {
       if (finished) return;
@@ -261,26 +262,40 @@ export const registerArcadeScene = (k, bridge) => {
         emitHud();
       }
 
-      // Movimiento del jugador (teclado + D-pad móvil)
-      let dx = 0;
-      let dy = 0;
-      const vInput = bridge.getVirtualInput();
-      if (k.isKeyDown('left') || k.isKeyDown('a') || vInput.left) dx -= 1;
-      if (k.isKeyDown('right') || k.isKeyDown('d') || vInput.right) dx += 1;
-      if (k.isKeyDown('up') || k.isKeyDown('w') || vInput.up) dy -= 1;
-      if (k.isKeyDown('down') || k.isKeyDown('s') || vInput.down) dy += 1;
+      // Movimiento del jugador en 360° (teclado + joystick analógico)
+      let mx;
+      let my;
+      let kx = 0;
+      let ky = 0;
+      if (k.isKeyDown('left') || k.isKeyDown('a')) kx -= 1;
+      if (k.isKeyDown('right') || k.isKeyDown('d')) kx += 1;
+      if (k.isKeyDown('up') || k.isKeyDown('w')) ky -= 1;
+      if (k.isKeyDown('down') || k.isKeyDown('s')) ky += 1;
 
-      if (dx !== 0 || dy !== 0) {
-        const len = Math.hypot(dx, dy);
-        player.pos.x = clamp(player.pos.x + (dx / len) * PLAYER_SPEED * dt, innerMinX, innerMaxX);
-        player.pos.y = clamp(player.pos.y + (dy / len) * PLAYER_SPEED * dt, innerMinY, innerMaxY);
+      if (kx !== 0 || ky !== 0) {
+        const kLen = Math.hypot(kx, ky);
+        mx = kx / kLen;
+        my = ky / kLen;
+      } else {
+        const stick = bridge.getAnalogInput();
+        mx = stick.x;
+        my = stick.y;
+      }
+
+      const moveMag = Math.hypot(mx, my);
+      if (moveMag > 0.01) {
+        const clampedMag = Math.min(1, moveMag);
+        const stepX = (mx / moveMag) * clampedMag * PLAYER_SPEED * dt;
+        const stepY = (my / moveMag) * clampedMag * PLAYER_SPEED * dt;
+        player.pos.x = clamp(player.pos.x + stepX, innerMinX, innerMaxX);
+        player.pos.y = clamp(player.pos.y + stepY, innerMinY, innerMaxY);
 
         const nextFacing =
-          Math.abs(dx) > Math.abs(dy)
-            ? dx < 0
+          Math.abs(mx) >= Math.abs(my)
+            ? mx < 0
               ? 'left'
               : 'right'
-            : dy < 0
+            : my < 0
               ? 'up'
               : 'down';
         if (!isMoving || nextFacing !== facing) {

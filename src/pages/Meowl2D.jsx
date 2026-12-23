@@ -12,6 +12,7 @@ import {
 } from '../services/meowlApi';
 import { createMeowl2DGame } from '../game/meowl2d/createGame';
 import { getThemePalette, resolveMexicoTimeTheme } from '../game/meowl2d/palette';
+import VirtualJoystick from '../components/VirtualJoystick';
 
 const THEME_STORAGE_KEY = 'meowl2d_theme_pref';
 
@@ -195,36 +196,15 @@ const normalizeJuegoEstado = (raw) => {
   };
 };
 
-const DpadButton = ({ dir, icon, label, onPress, onRelease, className = '' }) => (
-  <button
-    type="button"
-    aria-label={label}
-    style={TOUCH_LOCK_STYLE}
-    onPointerDown={(e) => {
-      e.preventDefault();
-      if (e.currentTarget.setPointerCapture) {
-        try {
-          e.currentTarget.setPointerCapture(e.pointerId);
-        } catch {
-          // Safari iOS 15 puede rechazar capture en algunos toques
-        }
-      }
-      onPress(dir);
-    }}
-    onPointerUp={(e) => {
-      e.preventDefault();
-      onRelease(dir);
-    }}
-    onPointerCancel={() => onRelease(dir)}
-    onLostPointerCapture={() => onRelease(dir)}
-    onContextMenu={(e) => e.preventDefault()}
-    className={`w-12 h-12 rounded-xl bg-portal-surface/75 backdrop-blur-sm border border-portal-border active:bg-portal-accent/25 active:border-portal-accent text-portal-text flex items-center justify-center shadow-lg ${className}`}
-  >
-    <span className="material-symbols-outlined text-[24px] pointer-events-none" aria-hidden="true">
-      {icon}
-    </span>
-  </button>
-);
+const getViewportSize = () => ({
+  w: typeof window !== 'undefined' ? window.innerWidth : 390,
+  h: typeof window !== 'undefined' ? window.innerHeight : 720,
+});
+
+const getNativeFullscreenElement = () =>
+  typeof document !== 'undefined'
+    ? document.fullscreenElement || document.webkitFullscreenElement || null
+    : null;
 
 const THEME_OPTIONS = [
   { id: 'auto', label: 'Auto', icon: 'schedule' },
@@ -267,6 +247,14 @@ const Meowl2D = () => {
   const [remountTick, setRemountTick] = useState(0);
   const [readyMountKey, setReadyMountKey] = useState('');
   const [runtimeError, setRuntimeError] = useState('');
+
+  // Modo pantalla completa híbrido + métricas reales del viewport (Safari iOS 15 safe)
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [viewport, setViewport] = useState(getViewportSize);
+  const isTouchDevice = useMemo(() => {
+    if (typeof window === 'undefined') return false;
+    return 'ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0;
+  }, []);
 
   const [sceneMode, setSceneMode] = useState('plaza'); // 'plaza' | 'arcade'
   const [nearbyLandmark, setNearbyLandmark] = useState(null);
@@ -557,17 +545,123 @@ const Meowl2D = () => {
     gameRef.current?.setDialogOpen(isModalOpen);
   }, [isModalOpen]);
 
-  // Cerrar diálogos con tecla Escape
+  // Seguimiento responsivo del viewport real (window.innerHeight) con debounce 150ms
   useEffect(() => {
-    if (!activeDialog) return;
+    let timer = null;
+    const handleViewportChange = () => {
+      if (timer) window.clearTimeout(timer);
+      timer = window.setTimeout(() => {
+        timer = null;
+        setViewport(getViewportSize());
+        gameRef.current?.syncViewport();
+      }, 150);
+    };
+
+    window.addEventListener('resize', handleViewportChange);
+    window.addEventListener('orientationchange', handleViewportChange);
+    return () => {
+      if (timer) window.clearTimeout(timer);
+      window.removeEventListener('resize', handleViewportChange);
+      window.removeEventListener('orientationchange', handleViewportChange);
+    };
+  }, []);
+
+  // Bloqueo de scroll del body en pantalla completa + sincronización con API Fullscreen nativa
+  useEffect(() => {
+    if (!isFullscreen) return;
+
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    const syncTimer = window.setTimeout(() => {
+      setViewport(getViewportSize());
+      gameRef.current?.syncViewport();
+    }, 80);
+
+    const handleFsChange = () => {
+      if (!getNativeFullscreenElement()) {
+        // Si el usuario salió con Esc desde Fullscreen nativo en PC/Android
+        setIsFullscreen(false);
+      }
+    };
+
+    document.addEventListener('fullscreenchange', handleFsChange);
+    document.addEventListener('webkitfullscreenchange', handleFsChange);
+
+    return () => {
+      window.clearTimeout(syncTimer);
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener('fullscreenchange', handleFsChange);
+      document.removeEventListener('webkitfullscreenchange', handleFsChange);
+    };
+  }, [isFullscreen]);
+
+  const enterFullscreen = useCallback(() => {
+    setViewport(getViewportSize());
+    setIsFullscreen(true);
+
+    const el = containerRef.current;
+    if (el) {
+      const req = el.requestFullscreen || el.webkitRequestFullscreen;
+      if (typeof req === 'function') {
+        try {
+          const maybePromise = req.call(el);
+          if (maybePromise && typeof maybePromise.catch === 'function') {
+            maybePromise.catch(() => {
+              // Safari iOS o restricciones de gesto: mantiene el modo viewport fullscreen CSS
+            });
+          }
+        } catch {
+          // Modo viewport fullscreen CSS sigue activo
+        }
+      }
+    }
+  }, []);
+
+  const exitFullscreen = useCallback(() => {
+    setIsFullscreen(false);
+    if (getNativeFullscreenElement()) {
+      const exitFn = document.exitFullscreen || document.webkitExitFullscreen;
+      if (typeof exitFn === 'function') {
+        try {
+          const maybePromise = exitFn.call(document);
+          if (maybePromise && typeof maybePromise.catch === 'function') {
+            maybePromise.catch(() => {});
+          }
+        } catch {
+          // Ignorar
+        }
+      }
+    }
+    window.setTimeout(() => {
+      setViewport(getViewportSize());
+      gameRef.current?.syncViewport();
+    }, 100);
+  }, []);
+
+  const toggleFullscreen = useCallback(() => {
+    if (isFullscreen) {
+      exitFullscreen();
+    } else {
+      enterFullscreen();
+    }
+  }, [isFullscreen, enterFullscreen, exitFullscreen]);
+
+  // Cerrar diálogos (o salir de pantalla completa si no hay diálogo) con tecla Escape
+  useEffect(() => {
+    if (!activeDialog && !isFullscreen) return;
     const onKeyDown = (event) => {
       if (event.key === 'Escape') {
-        setActiveDialog(null);
+        if (activeDialog) {
+          setActiveDialog(null);
+        } else if (isFullscreen) {
+          exitFullscreen();
+        }
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeDialog]);
+  }, [activeDialog, isFullscreen, exitFullscreen]);
 
   // Iniciar Cacería Arcade (con backend si vinculado, o Modo Práctica si invitado)
   const handleStartArcade = async () => {
@@ -621,17 +715,34 @@ const Meowl2D = () => {
     gameRef.current?.goToPlaza();
   };
 
-  const handleDpadPress = useCallback((dir) => {
-    gameRef.current?.setVirtualDir(dir, true);
-  }, []);
-
-  const handleDpadRelease = useCallback((dir) => {
-    gameRef.current?.setVirtualDir(dir, false);
+  const handleAnalogChange = useCallback((vec) => {
+    gameRef.current?.setAnalogInput(vec);
   }, []);
 
   const handleTouchAction = useCallback(() => {
     gameRef.current?.triggerAction();
   }, []);
+
+  const isLandscapeCompact = viewport.h < 500 && viewport.w > viewport.h;
+  const isCompactHud = isFullscreen || isLandscapeCompact;
+  const showTouchControls = isTouchDevice || viewport.w < 1024;
+
+  // Altura explícita segura (nunca depende solo de 100dvh para Safari iOS 15.0–15.3)
+  const containerInlineStyle = isFullscreen
+    ? {
+        '--meowl-vh': `${viewport.h}px`,
+        height: `${viewport.h}px`,
+        paddingTop: 'env(safe-area-inset-top)',
+        paddingBottom: 'env(safe-area-inset-bottom)',
+        paddingLeft: 'env(safe-area-inset-left)',
+        paddingRight: 'env(safe-area-inset-right)',
+      }
+    : {
+        '--meowl-vh': `${viewport.h}px`,
+        height: isLandscapeCompact
+          ? `${Math.max(250, viewport.h - 124)}px`
+          : `${Math.min(680, Math.max(360, Math.round(viewport.h * 0.66)))}px`,
+      };
 
   // Datos extraídos para diálogos de Palacio y Mercado Negro
   const capitalInfo = worldData.catalogosRaw?.naciones?.capital ?? null;
@@ -701,6 +812,21 @@ const Meowl2D = () => {
 
             <button
               type="button"
+              onClick={toggleFullscreen}
+              aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+              title={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
+              className="min-h-[34px] px-2.5 py-1.5 rounded-lg bg-portal-surface border border-portal-border hover:border-portal-accent text-portal-muted hover:text-portal-accent text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+            >
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                {isFullscreen ? 'fullscreen_exit' : 'fullscreen'}
+              </span>
+              <span className="hidden sm:inline">
+                {isFullscreen ? 'Salir' : 'Pantalla completa'}
+              </span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setActiveDialog((prev) => (prev === 'controls' ? null : 'controls'))}
               className="min-h-[34px] px-2.5 py-1.5 rounded-lg bg-portal-surface border border-portal-border hover:border-portal-accent text-portal-muted hover:text-portal-accent text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
             >
@@ -727,9 +853,14 @@ const Meowl2D = () => {
           <section
             ref={containerRef}
             aria-label="Viewport del juego Meowl 2D"
-            className="relative w-full h-[64vh] sm:h-[72vh] min-h-[360px] max-h-[680px] rounded-2xl overflow-hidden bg-portal-bg border border-portal-border shadow-2xl"
+            style={containerInlineStyle}
+            className={
+              isFullscreen
+                ? 'fixed inset-0 z-[100] w-full bg-[#0D0E10] overflow-hidden'
+                : 'relative w-full rounded-2xl overflow-hidden bg-[#0D0E10] border border-portal-border shadow-2xl'
+            }
           >
-            {/* <canvas> explícito montado en React con key limpia para recrear contexto WebGL en iOS 15 */}
+            {/* <canvas> explícito montado en React ocupando todo el visor disponible */}
             <canvas
               key={engineMountKey}
               ref={canvasRef}
@@ -790,19 +921,40 @@ const Meowl2D = () => {
             )}
 
             {/* =================================================================
-                HUD MINIMALISTA SUPERIOR EN REACT
+                HUD MINIMALISTA SUPERIOR EN REACT (compacto 1 línea en fullscreen/landscape)
                ================================================================= */}
-            <div className="absolute top-2.5 inset-x-2.5 z-10 pointer-events-none flex flex-wrap items-start justify-between gap-2">
+            <div
+              style={
+                isFullscreen
+                  ? {
+                      top: 'calc(0.5rem + env(safe-area-inset-top))',
+                      left: 'calc(0.5rem + env(safe-area-inset-left))',
+                      right: 'calc(0.5rem + env(safe-area-inset-right))',
+                    }
+                  : undefined
+              }
+              className={`absolute z-10 pointer-events-none flex items-center justify-between gap-1.5 ${
+                isFullscreen ? '' : 'top-2.5 inset-x-2.5'
+              } ${isCompactHud ? 'flex-nowrap' : 'flex-wrap items-start gap-2'}`}
+            >
               {/* Identidad + Meowl Coins totales + restante diario */}
-              <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 max-w-full">
-                <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-portal-bg/85 backdrop-blur-md border border-portal-border text-xs">
+              <div
+                className={`pointer-events-auto flex items-center gap-1.5 min-w-0 ${
+                  isCompactHud ? 'flex-nowrap overflow-x-auto no-scrollbar' : 'flex-wrap max-w-full'
+                }`}
+              >
+                <div
+                  className={`inline-flex items-center gap-1.5 rounded-xl bg-portal-bg/75 backdrop-blur-md border border-portal-border shrink-0 ${
+                    isCompactHud ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
+                  }`}
+                >
                   <span
-                    className="material-symbols-outlined text-[15px] text-portal-accent"
+                    className="material-symbols-outlined text-[14px] text-portal-accent"
                     aria-hidden="true"
                   >
                     person
                   </span>
-                  <span className="font-display font-bold text-portal-text truncate max-w-[110px] sm:max-w-[160px]">
+                  <span className="font-display font-bold text-portal-text truncate max-w-[90px] sm:max-w-[150px]">
                     {playerSummary.alias}
                   </span>
                   {playerSummary.vinculado ? (
@@ -819,7 +971,9 @@ const Meowl2D = () => {
                 {displayCoins !== null && (
                   <div
                     title="Total sincronizado de Meowl Coins (efectivo + bóveda)"
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-portal-bg/85 backdrop-blur-md border border-portal-border font-portal-mono text-[11px] text-portal-text tabular-nums"
+                    className={`inline-flex items-center gap-1 rounded-xl bg-portal-bg/75 backdrop-blur-md border border-portal-border font-portal-mono text-[11px] text-portal-text tabular-nums shrink-0 ${
+                      isCompactHud ? 'px-2 py-0.5' : 'px-2.5 py-1'
+                    }`}
                   >
                     <span
                       className="material-symbols-outlined text-[14px] text-amber-300"
@@ -831,7 +985,7 @@ const Meowl2D = () => {
                   </div>
                 )}
 
-                {juegoEstado && sceneMode === 'plaza' && (
+                {juegoEstado && sceneMode === 'plaza' && !isCompactHud && (
                   <div className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-portal-bg/85 backdrop-blur-md border border-portal-border font-portal-mono text-[11px] text-portal-muted tabular-nums">
                     <span>Arcade hoy:</span>
                     <strong className="text-portal-success">
@@ -842,138 +996,173 @@ const Meowl2D = () => {
                 )}
               </div>
 
-              {/* HUD en vivo durante el Modo Arcade */}
-              {sceneMode === 'arcade' && (
-                <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
-                  {isPracticeRun && (
-                    <span className="font-portal-mono text-[10px] uppercase px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 backdrop-blur-md">
-                      Modo Práctica · Sin coins
-                    </span>
-                  )}
+              {/* HUD de Arcade + Botón Pantalla Completa dentro del HUD */}
+              <div className="pointer-events-auto flex items-center gap-1.5 shrink-0">
+                {sceneMode === 'arcade' && (
+                  <>
+                    {isPracticeRun && !isCompactHud && (
+                      <span className="font-portal-mono text-[10px] uppercase px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 backdrop-blur-md">
+                        Práctica
+                      </span>
+                    )}
 
-                  <div className="inline-flex items-center gap-2.5 px-3 py-1 rounded-xl bg-portal-bg/90 backdrop-blur-md border border-portal-accent/40 font-portal-mono text-[11px] tabular-nums">
-                    <span
-                      className="inline-flex items-center gap-0.5"
-                      aria-label={`Vidas: ${arcadeHud.lives}`}
-                    >
-                      {[0, 1, 2].map((i) => (
-                        <span
-                          key={i}
-                          className={`material-symbols-outlined text-[15px] ${
-                            i < arcadeHud.lives
-                              ? 'text-portal-danger material-symbol-filled'
-                              : 'text-portal-border'
-                          }`}
-                          aria-hidden="true"
-                        >
-                          favorite
-                        </span>
-                      ))}
-                    </span>
-                    <span className="text-portal-accent font-bold">
-                      {fmtNum(arcadeHud.score)} pts
-                    </span>
-                    <span className="text-amber-300 font-bold">
-                      +{fmtNum(arcadeHud.coins)}c
-                    </span>
-                    <span className="text-portal-muted hidden sm:inline">
-                      {arcadeHud.elapsedSec}s · O{arcadeHud.wave}
-                    </span>
-                  </div>
-
-                  {!arcadeResult && (
-                    <button
-                      type="button"
-                      disabled={!arcadeHud.canRetire}
-                      onClick={() => gameRef.current?.retireArcade()}
-                      title={
-                        arcadeHud.canRetire
-                          ? 'Finalizar partida ahora y cobrar recompensa'
-                          : 'Espera al menos 5 segundos para retirarte'
-                      }
-                      className={`min-h-[32px] px-2.5 py-1 rounded-xl border font-portal-mono text-[11px] font-bold transition-colors ${
-                        arcadeHud.canRetire
-                          ? 'bg-portal-success-bg border-portal-success-border text-portal-success hover:bg-portal-success hover:text-portal-on-accent'
-                          : 'bg-portal-bg/80 border-portal-border text-portal-muted opacity-60 cursor-not-allowed'
+                    <div
+                      className={`inline-flex items-center gap-2 rounded-xl bg-portal-bg/80 backdrop-blur-md border border-portal-accent/40 font-portal-mono text-[11px] tabular-nums ${
+                        isCompactHud ? 'px-2 py-0.5' : 'px-3 py-1'
                       }`}
                     >
-                      {isPracticeRun ? 'Terminar' : 'Retirarse y cobrar'}
-                    </button>
-                  )}
-                </div>
-              )}
+                      <span
+                        className="inline-flex items-center gap-0.5"
+                        aria-label={`Vidas: ${arcadeHud.lives}`}
+                      >
+                        {[0, 1, 2].map((i) => (
+                          <span
+                            key={i}
+                            className={`material-symbols-outlined text-[14px] ${
+                              i < arcadeHud.lives
+                                ? 'text-portal-danger material-symbol-filled'
+                                : 'text-portal-border'
+                            }`}
+                            aria-hidden="true"
+                          >
+                            favorite
+                          </span>
+                        ))}
+                      </span>
+                      <span className="text-portal-accent font-bold">
+                        {fmtNum(arcadeHud.score)} pts
+                      </span>
+                      <span className="text-amber-300 font-bold">
+                        +{fmtNum(arcadeHud.coins)}c
+                      </span>
+                      <span className="text-portal-muted hidden sm:inline">
+                        {arcadeHud.elapsedSec}s · O{arcadeHud.wave}
+                      </span>
+                    </div>
+
+                    {!arcadeResult && !showTouchControls && (
+                      <button
+                        type="button"
+                        disabled={!arcadeHud.canRetire}
+                        onClick={() => gameRef.current?.retireArcade()}
+                        title={
+                          arcadeHud.canRetire
+                            ? 'Finalizar partida ahora y cobrar recompensa'
+                            : 'Espera al menos 5 segundos para retirarte'
+                        }
+                        className={`min-h-[30px] px-2.5 py-1 rounded-xl border font-portal-mono text-[11px] font-bold transition-colors ${
+                          arcadeHud.canRetire
+                            ? 'bg-portal-success-bg border-portal-success-border text-portal-success hover:bg-portal-success hover:text-portal-on-accent'
+                            : 'bg-portal-bg/80 border-portal-border text-portal-muted opacity-60 cursor-not-allowed'
+                        }`}
+                      >
+                        {isPracticeRun ? 'Terminar' : 'Retirarse y cobrar'}
+                      </button>
+                    )}
+                  </>
+                )}
+
+                {isFullscreen && (
+                  <button
+                    type="button"
+                    onClick={toggleFullscreen}
+                    aria-label="Salir de pantalla completa"
+                    title="Salir de pantalla completa"
+                    className="w-8 h-8 rounded-xl bg-portal-bg/80 backdrop-blur-md border border-portal-border hover:border-portal-accent text-portal-text hover:text-portal-accent inline-flex items-center justify-center transition-colors shrink-0"
+                  >
+                    <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                      fullscreen_exit
+                    </span>
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* =================================================================
-                CONTROLES TÁCTILES (Móvil / Responsive < lg)
+                CONTROLES TÁCTILES: JOYSTICK ANALÓGICO + ACCIÓN A / RETIRARSE
                ================================================================= */}
-            {!isModalOpen && gameReady && (
-              <div className="lg:hidden absolute bottom-3 inset-x-3 z-10 pointer-events-none flex items-end justify-between">
-                <div
-                  className="pointer-events-auto grid grid-cols-3 gap-1.5"
-                  style={TOUCH_LOCK_STYLE}
-                >
-                  <div />
-                  <DpadButton
-                    dir="up"
-                    icon="keyboard_arrow_up"
-                    label="Mover arriba"
-                    onPress={handleDpadPress}
-                    onRelease={handleDpadRelease}
-                  />
-                  <div />
-                  <DpadButton
-                    dir="left"
-                    icon="keyboard_arrow_left"
-                    label="Mover izquierda"
-                    onPress={handleDpadPress}
-                    onRelease={handleDpadRelease}
-                  />
-                  <DpadButton
-                    dir="down"
-                    icon="keyboard_arrow_down"
-                    label="Mover abajo"
-                    onPress={handleDpadPress}
-                    onRelease={handleDpadRelease}
-                  />
-                  <DpadButton
-                    dir="right"
-                    icon="keyboard_arrow_right"
-                    label="Mover derecha"
-                    onPress={handleDpadPress}
-                    onRelease={handleDpadRelease}
-                  />
+            {!isModalOpen && gameReady && showTouchControls && (
+              <div
+                style={
+                  isFullscreen
+                    ? {
+                        bottom: 'calc(0.85rem + env(safe-area-inset-bottom))',
+                        left: 'calc(0.85rem + env(safe-area-inset-left))',
+                        right: 'calc(0.85rem + env(safe-area-inset-right))',
+                      }
+                    : undefined
+                }
+                className={`absolute z-10 pointer-events-none flex items-end justify-between ${
+                  isFullscreen ? '' : 'bottom-3 inset-x-3'
+                }`}
+              >
+                {/* Joystick analógico virtual abajo a la izquierda */}
+                <div className="pointer-events-auto" style={TOUCH_LOCK_STYLE}>
+                  <VirtualJoystick onChange={handleAnalogChange} disabled={isModalOpen} />
                 </div>
 
-                {sceneMode === 'plaza' && (
-                  <div
-                    className="pointer-events-auto flex flex-col items-center gap-1"
-                    style={TOUCH_LOCK_STYLE}
-                  >
-                    {nearbyLandmark && (
-                      <span className="font-portal-mono text-[10px] px-2 py-0.5 rounded-full bg-portal-bg/85 border border-portal-accent/50 text-portal-accent">
-                        {nearbyLandmark.label}
-                      </span>
-                    )}
+                {/* Zona derecha: botón A en Plaza o botón rápido Retirarse en Arcade */}
+                <div
+                  className="pointer-events-auto flex flex-col items-end gap-1.5"
+                  style={TOUCH_LOCK_STYLE}
+                >
+                  {sceneMode === 'plaza' && (
+                    <>
+                      {nearbyLandmark && (
+                        <span className="font-portal-mono text-[10px] px-2.5 py-0.5 rounded-full bg-portal-bg/85 border border-portal-accent/55 text-portal-accent max-w-[140px] truncate">
+                          {nearbyLandmark.label}
+                        </span>
+                      )}
+                      <button
+                        type="button"
+                        aria-label="Interactuar (A)"
+                        style={TOUCH_LOCK_STYLE}
+                        onPointerDown={() => {
+                          handleTouchAction();
+                        }}
+                        onContextMenu={(e) => e.preventDefault()}
+                        className={`w-16 h-16 rounded-full border-2 font-display text-xl font-bold flex items-center justify-center shadow-xl transition-colors ${
+                          nearbyLandmark
+                            ? 'bg-portal-accent/90 border-portal-accent text-portal-on-accent'
+                            : 'bg-portal-surface/70 backdrop-blur-sm border-portal-border text-portal-muted'
+                        }`}
+                      >
+                        A
+                      </button>
+                    </>
+                  )}
+
+                  {sceneMode === 'arcade' && !arcadeResult && (
                     <button
                       type="button"
-                      aria-label="Interactuar (A)"
+                      disabled={!arcadeHud.canRetire}
+                      aria-label={isPracticeRun ? 'Terminar práctica' : 'Retirarse y cobrar'}
                       style={TOUCH_LOCK_STYLE}
-                      onPointerDown={(e) => {
-                        e.preventDefault();
-                        handleTouchAction();
+                      onClick={() => {
+                        if (arcadeHud.canRetire) {
+                          gameRef.current?.retireArcade();
+                        }
                       }}
                       onContextMenu={(e) => e.preventDefault()}
-                      className={`w-16 h-16 rounded-full border-2 font-display text-xl font-bold flex items-center justify-center shadow-xl transition-colors ${
-                        nearbyLandmark
-                          ? 'bg-portal-accent/90 border-portal-accent text-portal-on-accent'
-                          : 'bg-portal-surface/75 backdrop-blur-sm border-portal-border text-portal-muted'
+                      className={`min-h-[44px] px-4 py-2 rounded-full border-2 font-display text-xs font-bold inline-flex items-center gap-1.5 shadow-xl transition-colors ${
+                        arcadeHud.canRetire
+                          ? 'bg-portal-success-bg/95 border-portal-success text-portal-success'
+                          : 'bg-portal-bg/75 border-portal-border text-portal-muted opacity-65'
                       }`}
                     >
-                      A
+                      <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                        savings
+                      </span>
+                      <span>
+                        {arcadeHud.canRetire
+                          ? isPracticeRun
+                            ? 'Terminar'
+                            : 'Retirarse'
+                          : `${Math.max(1, 5 - arcadeHud.elapsedSec)}s`}
+                      </span>
                     </button>
-                  </div>
-                )}
+                  )}
+                </div>
               </div>
             )}
 
@@ -1389,9 +1578,15 @@ const Meowl2D = () => {
                           <span className="font-portal-mono text-[10px] uppercase text-portal-accent">
                             Móvil (Táctil)
                           </span>
-                          <p className="text-portal-text">• <strong>D-pad izquierdo:</strong> Caminar</p>
-                          <p className="text-portal-text">• <strong>Botón A derecho:</strong> Interactuar</p>
-                          <p className="text-portal-text">• <strong>Retirarse:</strong> Disponible tras 5s</p>
+                          <p className="text-portal-text">
+                            • <strong>Joystick izquierdo:</strong> Caminar en 360°
+                          </p>
+                          <p className="text-portal-text">
+                            • <strong>Botón A derecho:</strong> Interactuar (multitouch)
+                          </p>
+                          <p className="text-portal-text">
+                            • <strong>Retirarse:</strong> Disponible tras 5s en Arcade
+                          </p>
                         </div>
                       </div>
                     </>

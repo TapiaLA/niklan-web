@@ -1,4 +1,4 @@
-import { escapeKaplayText, PALETTE, SPRITE_SCALE, TILE_SIZE } from '../palette';
+import { escapeKaplayText, getThemePalette, SPRITE_SCALE, TILE_SIZE } from '../palette';
 
 const ARENA_COLS = 20;
 const ARENA_ROWS = 14;
@@ -16,9 +16,10 @@ const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
 
 export const registerArcadeScene = (k, bridge) => {
   k.scene('arcade', () => {
+    const pal = getThemePalette(bridge.getTheme());
     bridge.onNearbyChange(null);
 
-    // 1. Piso y muros perimetrales de la arena (Paleta A)
+    // 1. Piso y muros perimetrales de la arena (Paleta Día / Noche)
     for (let row = 0; row < ARENA_ROWS; row++) {
       for (let col = 0; col < ARENA_COLS; col++) {
         const isWall =
@@ -32,22 +33,24 @@ export const registerArcadeScene = (k, bridge) => {
       }
     }
 
-    // Faroles en las 4 esquinas internas para atmósfera colonial-tech
-    [
-      [1.5, 1.5],
-      [ARENA_COLS - 1.5, 1.5],
-      [1.5, ARENA_ROWS - 1.5],
-      [ARENA_COLS - 1.5, ARENA_ROWS - 1.5],
-    ].forEach(([cx, cy]) => {
-      k.add([
-        k.sprite('fx_lamp_halo'),
-        k.pos(cx * TILE_SIZE, cy * TILE_SIZE),
-        k.anchor('center'),
-        k.scale(2),
-        k.opacity(0.65),
-        k.z(-900),
-      ]);
-    });
+    // Halos de faroles en las 4 esquinas internas solo en modo Noche
+    if (pal.lampLit) {
+      [
+        [1.5, 1.5],
+        [ARENA_COLS - 1.5, 1.5],
+        [1.5, ARENA_ROWS - 1.5],
+        [ARENA_COLS - 1.5, ARENA_ROWS - 1.5],
+      ].forEach(([cx, cy]) => {
+        k.add([
+          k.sprite('fx_lamp_halo'),
+          k.pos(cx * TILE_SIZE, cy * TILE_SIZE),
+          k.anchor('center'),
+          k.scale(2),
+          k.opacity(0.65),
+          k.z(-900),
+        ]);
+      });
+    }
 
     // 2. Estado de la partida
     let lives = 3;
@@ -247,7 +250,7 @@ export const registerArcadeScene = (k, bridge) => {
         activeEnemies.forEach((enemy) => {
           enemy.speed = Math.min(138, enemy.speed + 6);
         });
-        spawnFloatingPopup(player.pos.x, player.pos.y - 26, `OLEADA ${wave}`, PALETTE.lampGlow);
+        spawnFloatingPopup(player.pos.x, player.pos.y - 26, `OLEADA ${wave}`, '#FDE68A');
         emitHud();
       }
 
@@ -319,7 +322,7 @@ export const registerArcadeScene = (k, bridge) => {
             entry.obj.pos.x,
             entry.obj.pos.y,
             `+${entry.coinVal}c`,
-            PALETTE.cyan
+            '#67E8F9'
           );
           k.destroy(entry.obj);
           activeCoins.splice(i, 1);
@@ -374,7 +377,7 @@ export const registerArcadeScene = (k, bridge) => {
         if (invulnTimer <= 0 && distToPlayer <= 21) {
           lives = Math.max(0, lives - 1);
           invulnTimer = 1.35;
-          spawnFloatingPopup(player.pos.x, player.pos.y - 22, '-1 ❤', PALETTE.danger);
+          spawnFloatingPopup(player.pos.x, player.pos.y - 22, '-1 ❤', pal.danger);
           emitHud();
           if (lives <= 0) {
             finishRun('defeated');

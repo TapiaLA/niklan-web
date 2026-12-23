@@ -1,4 +1,4 @@
-import { escapeKaplayText, PALETTE, SPRITE_SCALE, TILE_SIZE } from '../palette';
+import { escapeKaplayText, getThemePalette, SPRITE_SCALE, TILE_SIZE } from '../palette';
 import {
   BENCHES,
   LAMPS,
@@ -24,6 +24,7 @@ const clamp = (val, min, max) => Math.max(min, Math.min(max, val));
 export const registerPlazaScene = (k, bridge) => {
   k.scene('plaza', () => {
     const profile = bridge.getProfile();
+    const pal = getThemePalette(bridge.getTheme());
     const colliders = [];
 
     // 1. Terreno base (z = -1000)
@@ -108,19 +109,20 @@ export const registerPlazaScene = (k, bridge) => {
       colliders.push({ x: x - 20, y: y - 14, w: 40, h: 12 });
     });
 
-    // 5. Faroles coloniales con halo cálido ámbar
+    // 5. Faroles coloniales (con halo cálido ámbar solo en modo Noche)
     LAMPS.forEach(({ col, row }) => {
       const x = col * TILE_SIZE + TILE_SIZE / 2;
       const y = row * TILE_SIZE + TILE_SIZE;
-      // Halo cálido semitransparente
-      k.add([
-        k.sprite('fx_lamp_halo'),
-        k.pos(x, y - 42),
-        k.anchor('center'),
-        k.scale(2.1),
-        k.opacity(0.8),
-        k.z(Math.floor(y) + 400),
-      ]);
+      if (pal.lampLit) {
+        k.add([
+          k.sprite('fx_lamp_halo'),
+          k.pos(x, y - 42),
+          k.anchor('center'),
+          k.scale(2.1),
+          k.opacity(0.8),
+          k.z(Math.floor(y) + 400),
+        ]);
+      }
       k.add([
         k.sprite('prop_lamp'),
         k.pos(x, y),
@@ -142,7 +144,7 @@ export const registerPlazaScene = (k, bridge) => {
       k.z(Math.floor(PLAYER_SPAWN.y)),
     ]);
 
-    // Etiqueta discreta con alias y Grado sobre el jugador
+    // Etiqueta discreta con alias y Grado sobre el jugador (alto contraste Día / Noche)
     const labelText = profile.vinculado
       ? `${profile.alias} · G${profile.nivel}`
       : 'Visitante';
@@ -151,8 +153,8 @@ export const registerPlazaScene = (k, bridge) => {
       k.rect(Math.max(58, labelText.length * 6.5 + 14), 17, { radius: 5 }),
       k.pos(player.pos.x, player.pos.y - 54),
       k.anchor('center'),
-      k.color(13, 14, 16),
-      k.opacity(0.78),
+      k.color(pal.labelBgRgb[0], pal.labelBgRgb[1], pal.labelBgRgb[2]),
+      k.opacity(pal.labelBgOpacity),
       k.z(9000),
     ]);
 
@@ -160,7 +162,9 @@ export const registerPlazaScene = (k, bridge) => {
       k.text(escapeKaplayText(labelText), { size: 10 }),
       k.pos(player.pos.x, player.pos.y - 54),
       k.anchor('center'),
-      k.color(profile.vinculado ? k.Color.fromHex(PALETTE.cyan) : k.rgb(210, 214, 224)),
+      k.color(
+        k.Color.fromHex(profile.vinculado ? pal.labelLinkedText : pal.labelGuestText)
+      ),
       k.z(9001),
     ]);
 
@@ -180,13 +184,13 @@ export const registerPlazaScene = (k, bridge) => {
       }
     }
 
-    // 8. Indicador flotante [E] / [A] sobre el punto interactivo más cercano
+    // 8. Indicador flotante E / A sobre el punto interactivo más cercano
     const promptBg = k.add([
       k.rect(128, 22, { radius: 6 }),
       k.pos(0, 0),
       k.anchor('center'),
-      k.color(13, 14, 16),
-      k.outline(1, k.Color.fromHex(PALETTE.cyan)),
+      k.color(pal.labelBgRgb[0], pal.labelBgRgb[1], pal.labelBgRgb[2]),
+      k.outline(1, k.Color.fromHex(pal.promptBorder)),
       k.opacity(0),
       k.z(9100),
     ]);
@@ -194,7 +198,7 @@ export const registerPlazaScene = (k, bridge) => {
       k.text('', { size: 10 }),
       k.pos(0, 0),
       k.anchor('center'),
-      k.color(k.Color.fromHex(PALETTE.cyan)),
+      k.color(k.Color.fromHex(pal.promptText)),
       k.opacity(0),
       k.z(9101),
     ]);

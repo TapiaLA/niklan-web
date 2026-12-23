@@ -1,6 +1,14 @@
 import { useState, useEffect, useMemo, useCallback } from 'react';
-import { getMeowlCatalogos, MeowlApiError } from '../services/meowlApi';
+import { getMeowlCatalogos, getMeowlPerfil, MeowlApiError } from '../services/meowlApi';
+import { useAuth } from '../context/authContext';
 import { usePageMeta } from '../hooks/usePageMeta';
+import {
+  buildPlayerResourcePools,
+  evaluateCostList,
+  evaluateSingleCost,
+  normalizeResourceKey,
+  resolveInfraRequirement,
+} from '../utils/meowlAffordability';
 
 const intFormatter = new Intl.NumberFormat('es-MX');
 const decFormatter = new Intl.NumberFormat('es-MX', { maximumFractionDigits: 2 });
@@ -240,6 +248,86 @@ const IdBadge = ({ id }) => {
   );
 };
 
+const AvailableBadge = () => (
+  <span className="inline-flex items-center gap-1 font-portal-mono text-[10px] uppercase px-2 py-0.5 rounded-full bg-portal-success-bg border border-portal-success-border text-portal-success shrink-0 whitespace-nowrap">
+    <span className="material-symbols-outlined text-[12px]" aria-hidden="true">
+      check_circle
+    </span>
+    <span>Te alcanza</span>
+  </span>
+);
+
+const CostChip = ({ label, value, isCoins = false, check = null, defaultAccent = false }) => {
+  const baseText = isCoins ? `${fmtNum(value)} coins` : `${label}: ${fmtNum(value)}`;
+
+  if (!check) {
+    return (
+      <span
+        className={`font-portal-mono text-[10px] px-2 py-0.5 rounded bg-portal-surface border tabular-nums ${
+          defaultAccent
+            ? 'border-portal-accent/30 text-portal-accent'
+            : 'border-portal-border text-portal-text'
+        }`}
+      >
+        {baseText}
+      </span>
+    );
+  }
+
+  if (check.met) {
+    return (
+      <span
+        title={`Tienes ${fmtNum(check.have)}`}
+        className="inline-flex items-center gap-1 font-portal-mono text-[10px] px-2 py-0.5 rounded bg-portal-success-bg border border-portal-success-border text-portal-success tabular-nums"
+      >
+        <span aria-hidden="true">✓</span>
+        <span>{baseText}</span>
+      </span>
+    );
+  }
+
+  return (
+    <span
+      title={`Tienes ${fmtNum(check.have)} de ${fmtNum(check.cost)}`}
+      className="inline-flex items-center gap-1 font-portal-mono text-[10px] px-2 py-0.5 rounded bg-portal-danger/10 border border-portal-danger/30 text-portal-danger/90 tabular-nums"
+    >
+      <span>
+        {baseText} · faltan {fmtNum(check.missing)}
+      </span>
+    </span>
+  );
+};
+
+const buildItemCostEntries = (item, resourceCosts) => {
+  const entries = [];
+  const costoCoins = item.costo_coins ?? item.precio ?? item.costo;
+  const costoCoinsNum = Number(costoCoins);
+  const hasCoinsCost =
+    hasVal(costoCoins) &&
+    typeof costoCoins !== 'object' &&
+    (!Number.isFinite(costoCoinsNum) || costoCoinsNum > 0 || resourceCosts.length === 0);
+
+  if (hasCoinsCost) {
+    entries.push({
+      key: '__coins__',
+      label: 'coins',
+      amount: Number.isFinite(costoCoinsNum) ? costoCoinsNum : 0,
+      isCoins: true,
+    });
+  }
+
+  resourceCosts.forEach((c) => {
+    entries.push({
+      key: c.key,
+      label: c.label,
+      amount: Number(c.value) || 0,
+      isCoins: normalizeResourceKey(c.key || c.label) === 'coins',
+    });
+  });
+
+  return { entries, hasCoinsCost, costoCoins };
+};
+
 const EmptyBox = ({ icon, title, subtitle }) => (
   <div className="bg-portal-inner border border-portal-inner-border rounded-xl p-6 text-center flex flex-col items-center gap-1.5">
     <span className="material-symbols-outlined text-[26px] text-portal-muted" aria-hidden="true">
@@ -258,14 +346,23 @@ const Catalogos = () => {
     canonicalPath: '/catalogos',
   });
 
+  const { session, user } = useAuth();
+  const accessToken = user && session?.access_token ? session.access_token : null;
+
   const [activeTab, setActiveTab] = useState('naciones');
   const [reloadTick, setReloadTick] = useState(0);
   const [state, setState] = useState({
     tick: -1,
     data: null,
+    perfil: null,
+    perfilToken: null,
     isOffline: false,
     error: '',
   });
+
+  // Switch de fuente de recursos y filtro "Solo disponibles"
+  const [resourceSource, setResourceSource] = useState('personal'); // 'personal' | 'nacion'
+  const [onlyAffordable, setOnlyAffordable] = useState(false);
 
   // Filtros de Infraestructura
   const [infraSearch, setInfraSearch] = useState('');
@@ -282,12 +379,18 @@ const Catalogos = () => {
     let cancelled = false;
 
     const loadCatalogos = async () => {
+      const perfilPromise = accessToken
+        ? getMeowlPerfil(accessToken).catch(() => null)
+        : Promise.resolve(null);
+
       try {
-        const data = await getMeowlCatalogos();
+        const [data, perfilData] = await Promise.all([getMeowlCatalogos(), perfilPromise]);
         if (!cancelled) {
           setState({
             tick: reloadTick,
             data,
+            perfil: perfilData,
+            perfilToken: accessToken,
             isOffline: false,
             error: '',
           });
@@ -299,6 +402,8 @@ const Catalogos = () => {
             setState({
               tick: reloadTick,
               data: null,
+              perfil: null,
+              perfilToken: accessToken,
               isOffline: true,
               error: '',
             });
@@ -308,6 +413,8 @@ const Catalogos = () => {
             setState({
               tick: reloadTick,
               data: null,
+              perfil: null,
+              perfilToken: accessToken,
               isOffline: false,
               error: err.retryAfter
                 ? `Demasiadas solicitudes seguidas. Espera ${err.retryAfter} segundos e intenta de nuevo.`
@@ -318,6 +425,8 @@ const Catalogos = () => {
           setState({
             tick: reloadTick,
             data: null,
+            perfil: null,
+            perfilToken: accessToken,
             isOffline: false,
             error: err.message,
           });
@@ -326,6 +435,8 @@ const Catalogos = () => {
         setState({
           tick: reloadTick,
           data: null,
+          perfil: null,
+          perfilToken: accessToken,
           isOffline: true,
           error: '',
         });
@@ -336,10 +447,20 @@ const Catalogos = () => {
     return () => {
       cancelled = true;
     };
-  }, [reloadTick]);
+  }, [reloadTick, accessToken]);
 
   const loading = state.tick !== reloadTick;
   const raw = state.data;
+  const effectivePerfil = accessToken && state.perfilToken === accessToken ? state.perfil : null;
+  const resourcePools = useMemo(() => buildPlayerResourcePools(effectivePerfil), [effectivePerfil]);
+  const effectiveSource =
+    resourceSource === 'nacion' && resourcePools?.nacion ? 'nacion' : 'personal';
+  const activePool = resourcePools
+    ? effectiveSource === 'nacion'
+      ? resourcePools.nacion
+      : resourcePools.personal
+    : null;
+  const filterAffordableActive = Boolean(activePool && onlyAffordable);
 
   // Extracción normalizada de las 5 secciones
   const catalogos = useMemo(() => {
@@ -456,33 +577,158 @@ const Catalogos = () => {
     ];
   }, [catalogos]);
 
+  const filteredMercadoNegro = useMemo(() => {
+    if (!catalogos) return [];
+    return catalogos.tiendas.mercadoNegroItems
+      .map((item) => {
+        const actual = item.precio_actual ?? item.precio;
+        const priceCheck = activePool
+          ? evaluateSingleCost({ key: '__coins__', label: 'coins', amount: actual, isCoins: true }, activePool)
+          : null;
+        return { item, actual, priceCheck, canAfford: Boolean(priceCheck?.met) };
+      })
+      .filter((entry) => !filterAffordableActive || entry.canAfford);
+  }, [catalogos, activePool, filterAffordableActive]);
+
+  const filteredTiendaVip = useMemo(() => {
+    if (!catalogos) return [];
+    return catalogos.tiendas.tiendaVipItems
+      .map((item) => {
+        const disponibles = Number(item.disponibles ?? item.stock ?? 0);
+        const hasStock = Number.isFinite(disponibles) && disponibles > 0;
+        const priceCheck = activePool
+          ? evaluateSingleCost({ key: '__coins__', label: 'coins', amount: item.precio, isCoins: true }, activePool)
+          : null;
+        return {
+          item,
+          disponibles,
+          hasStock,
+          priceCheck,
+          canAfford: Boolean(priceCheck?.met && hasStock),
+        };
+      })
+      .filter((entry) => !filterAffordableActive || entry.canAfford);
+  }, [catalogos, activePool, filterAffordableActive]);
+
+  const filteredConcesionaria = useMemo(() => {
+    if (!catalogos) return [];
+    return catalogos.automotriz.concesionaria
+      .map((auto) => {
+        const precio = auto.precio ?? auto.precio_venta ?? auto.precio_minimo;
+        const priceCheck = activePool
+          ? evaluateSingleCost({ key: '__coins__', label: 'coins', amount: precio, isCoins: true }, activePool)
+          : null;
+        return { auto, precio, priceCheck, canAfford: Boolean(priceCheck?.met) };
+      })
+      .filter((entry) => !filterAffordableActive || entry.canAfford);
+  }, [catalogos, activePool, filterAffordableActive]);
+
+  const filteredPlanos = useMemo(() => {
+    if (!catalogos) return [];
+    return catalogos.automotriz.planos
+      .map((plano) => {
+        const prodCosts = normalizeCostEntries(plano.costos_produccion);
+        const costEntries =
+          prodCosts.length > 0
+            ? prodCosts.map((c) => ({
+                key: c.key,
+                label: c.label,
+                amount: Number(c.value) || 0,
+                isCoins: normalizeResourceKey(c.key || c.label) === 'coins',
+              }))
+            : hasVal(plano.costos_produccion) && typeof plano.costos_produccion !== 'object'
+              ? [
+                  {
+                    key: '__coins__',
+                    label: 'coins',
+                    amount: Number(plano.costos_produccion) || 0,
+                    isCoins: true,
+                  },
+                ]
+              : [];
+
+        const evalRes = evaluateCostList(costEntries, activePool);
+        return {
+          plano,
+          prodCosts,
+          evalRes,
+          canAfford: Boolean(evalRes.active && evalRes.canAfford),
+        };
+      })
+      .filter((entry) => !filterAffordableActive || entry.canAfford);
+  }, [catalogos, activePool, filterAffordableActive]);
+
+  const filteredCasas = useMemo(() => {
+    if (!catalogos) return [];
+    return catalogos.propiedades.casas
+      .map((casa) => {
+        const recursos = extractResourceCosts(casa);
+        const { entries, hasCoinsCost, costoCoins } = buildItemCostEntries(casa, recursos);
+        const evalRes = evaluateCostList(entries, activePool);
+        return {
+          casa,
+          recursos,
+          hasCoinsCost,
+          costoCoins,
+          evalRes,
+          canAfford: Boolean(evalRes.active && evalRes.canAfford),
+        };
+      })
+      .filter((entry) => !filterAffordableActive || entry.canAfford);
+  }, [catalogos, activePool, filterAffordableActive]);
+
   const filteredInfra = useMemo(() => {
     if (!catalogos) return [];
+    const allBuildings = catalogos.propiedades.infraestructura;
     const q = infraSearch.trim().toLowerCase();
-    return catalogos.propiedades.infraestructura.filter((ed) => {
-      const soloGobierno = isSoloGobiernoBuilding(ed);
 
-      if (infraScope === 'gobierno' && !soloGobierno) return false;
-      if (infraScope === 'privado' && soloGobierno) return false;
+    return allBuildings
+      .map((ed) => {
+        const soloGobierno = isSoloGobiernoBuilding(ed);
+        const resourceCosts = extractResourceCosts(ed);
+        const { entries, hasCoinsCost, costoCoins } = buildItemCostEntries(ed, resourceCosts);
+        const evalRes = evaluateCostList(entries, activePool);
+        const reqInfo = resolveInfraRequirement(
+          ed.requisito ?? ed.requisitos,
+          allBuildings,
+          activePool,
+          effectiveSource
+        );
+        return {
+          ed,
+          soloGobierno,
+          resourceCosts,
+          hasCoinsCost,
+          costoCoins,
+          evalRes,
+          reqInfo,
+          canAfford: Boolean(evalRes.active && evalRes.canAfford),
+        };
+      })
+      .filter(({ ed, soloGobierno, reqInfo, canAfford }) => {
+        if (infraScope === 'gobierno' && !soloGobierno) return false;
+        if (infraScope === 'privado' && soloGobierno) return false;
+        if (filterAffordableActive && !canAfford) return false;
 
-      if (!q) return true;
-      const prodRecurso =
-        ed.produccion && typeof ed.produccion === 'object' ? ed.produccion.recurso : '';
-      const haystack = [
-        hasVal(ed.id) ? `#${ed.id}` : '',
-        hasVal(ed.id) ? String(ed.id) : '',
-        ed.nombre,
-        ed.descripcion,
-        ed.requisito,
-        prodRecurso,
-        soloGobierno ? 'solo gobierno' : 'gobierno empresa privado',
-      ]
-        .filter(Boolean)
-        .join(' ')
-        .toLowerCase();
-      return haystack.includes(q);
-    });
-  }, [catalogos, infraSearch, infraScope]);
+        if (!q) return true;
+        const prodRecurso =
+          ed.produccion && typeof ed.produccion === 'object' ? ed.produccion.recurso : '';
+        const haystack = [
+          hasVal(ed.id) ? `#${ed.id}` : '',
+          hasVal(ed.id) ? String(ed.id) : '',
+          ed.nombre,
+          ed.descripcion,
+          ed.requisito,
+          reqInfo?.displayText,
+          prodRecurso,
+          soloGobierno ? 'solo gobierno' : 'gobierno empresa privado',
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        return haystack.includes(q);
+      });
+  }, [catalogos, infraSearch, infraScope, activePool, effectiveSource, filterAffordableActive]);
 
   return (
     <div className="w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8 overflow-x-hidden">
@@ -562,6 +808,91 @@ const Catalogos = () => {
             })}
           </div>
         </nav>
+
+        {/* Barra compacta de comparación de recursos (solo si el usuario tiene perfil RPG activo) */}
+        {activePool && !loading && catalogos && (
+          <div
+            aria-label="Comparador de recursos personales y de nación"
+            className="h-auto min-w-0 bg-portal-surface border border-portal-border rounded-2xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5"
+          >
+            <div className="flex flex-wrap items-center gap-2 min-w-0">
+              <div
+                role="group"
+                aria-label="Fuente de recursos"
+                className="inline-flex items-center gap-1 p-1 rounded-xl bg-portal-inner border border-portal-inner-border"
+              >
+                <button
+                  type="button"
+                  aria-pressed={effectiveSource === 'personal'}
+                  onClick={() => setResourceSource('personal')}
+                  className={`min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                    effectiveSource === 'personal'
+                      ? 'bg-portal-accent text-portal-on-accent font-bold'
+                      : 'text-portal-muted hover:text-portal-text'
+                  }`}
+                >
+                  <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                    backpack
+                  </span>
+                  <span>Mi Inventario</span>
+                </button>
+
+                {resourcePools?.nacion && (
+                  <button
+                    type="button"
+                    aria-pressed={effectiveSource === 'nacion'}
+                    onClick={() => setResourceSource('nacion')}
+                    className={`min-h-[32px] px-2.5 py-1 rounded-lg text-xs font-medium inline-flex items-center gap-1.5 transition-colors ${
+                      effectiveSource === 'nacion'
+                        ? 'bg-portal-accent text-portal-on-accent font-bold'
+                        : 'text-portal-muted hover:text-portal-text'
+                    }`}
+                  >
+                    <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                      account_balance
+                    </span>
+                    <span className="truncate max-w-[170px]">
+                      Mi Nación ({resourcePools.nacion.nombre})
+                    </span>
+                  </button>
+                )}
+              </div>
+
+              <span className="font-portal-mono text-[11px] px-2.5 py-1 rounded-lg bg-portal-inner border border-portal-inner-border text-portal-muted tabular-nums">
+                Saldo:{' '}
+                <strong className="text-portal-accent">
+                  {fmtNum(activePool.coins ?? 0)} coins
+                </strong>
+              </span>
+            </div>
+
+            <button
+              type="button"
+              role="switch"
+              aria-checked={onlyAffordable}
+              onClick={() => setOnlyAffordable((prev) => !prev)}
+              className={`min-h-[34px] px-3 py-1.5 rounded-xl border text-xs font-medium inline-flex items-center gap-2 transition-colors shrink-0 ${
+                onlyAffordable
+                  ? 'bg-portal-success-bg border-portal-success-border text-portal-success font-bold'
+                  : 'bg-portal-inner border-portal-inner-border text-portal-muted hover:text-portal-text hover:border-portal-accent'
+              }`}
+            >
+              <span
+                className={`w-3.5 h-3.5 rounded-full border flex items-center justify-center transition-colors ${
+                  onlyAffordable
+                    ? 'bg-portal-success border-portal-success text-portal-on-accent'
+                    : 'border-portal-muted/60'
+                }`}
+                aria-hidden="true"
+              >
+                {onlyAffordable && (
+                  <span className="material-symbols-outlined text-[11px] font-bold">check</span>
+                )}
+              </span>
+              <span>Solo disponibles</span>
+            </button>
+          </div>
+        )}
 
         {/* Estado de carga */}
         {loading && !catalogos ? (
@@ -893,15 +1224,23 @@ const Catalogos = () => {
                     </div>
                   </header>
 
-                  {catalogos.tiendas.mercadoNegroItems.length === 0 ? (
+                  {filteredMercadoNegro.length === 0 ? (
                     <EmptyBox
                       icon="storefront"
-                      title="Sin artículos en el Mercado Negro"
+                      title={
+                        filterAffordableActive && catalogos.tiendas.mercadoNegroItems.length > 0
+                          ? 'Ningún artículo del Mercado Negro entra en tu presupuesto actual'
+                          : 'Sin artículos en el Mercado Negro'
+                      }
+                      subtitle={
+                        filterAffordableActive && catalogos.tiendas.mercadoNegroItems.length > 0
+                          ? 'Desactiva "Solo disponibles" o cambia la fuente de recursos para ver todos.'
+                          : undefined
+                      }
                     />
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 h-auto min-w-0">
-                      {catalogos.tiendas.mercadoNegroItems.map((item, idx) => {
-                        const actual = item.precio_actual ?? item.precio;
+                      {filteredMercadoNegro.map(({ item, actual, priceCheck, canAfford }, idx) => {
                         const base = item.precio_base;
                         const hasDelta =
                           hasVal(actual) && hasVal(base) && Number(actual) !== Number(base);
@@ -919,10 +1258,28 @@ const Catalogos = () => {
                                   {fmtText(item.nombre, 'Artículo')}
                                 </h3>
                               </div>
-                              <span className="font-portal-mono text-xs font-bold text-portal-accent shrink-0 tabular-nums">
-                                {fmtNum(actual)}
-                              </span>
+                              {canAfford ? (
+                                <AvailableBadge />
+                              ) : (
+                                !priceCheck && (
+                                  <span className="font-portal-mono text-xs font-bold text-portal-accent shrink-0 tabular-nums">
+                                    {fmtNum(actual)}
+                                  </span>
+                                )
+                              )}
                             </div>
+
+                            {priceCheck && (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <CostChip
+                                  label="coins"
+                                  value={actual}
+                                  isCoins
+                                  check={priceCheck}
+                                  defaultAccent
+                                />
+                              </div>
+                            )}
 
                             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-portal-mono text-portal-muted">
                               <span className="tabular-nums">
@@ -961,71 +1318,100 @@ const Catalogos = () => {
                       </h2>
                     </div>
                     <span className="font-portal-mono text-[11px] text-portal-muted tabular-nums">
-                      {fmtNum(catalogos.tiendas.tiendaVipItems.length)} artículos
+                      {filterAffordableActive
+                        ? `${fmtNum(filteredTiendaVip.length)} / ${fmtNum(catalogos.tiendas.tiendaVipItems.length)} disponibles`
+                        : `${fmtNum(catalogos.tiendas.tiendaVipItems.length)} artículos`}
                     </span>
                   </header>
 
-                  {catalogos.tiendas.tiendaVipItems.length === 0 ? (
+                  {filteredTiendaVip.length === 0 ? (
                     <EmptyBox
                       icon="diamond"
-                      title="Sin artículos activos en la Tienda VIP"
+                      title={
+                        filterAffordableActive && catalogos.tiendas.tiendaVipItems.length > 0
+                          ? 'Ningún artículo VIP disponible con tus fondos actuales'
+                          : 'Sin artículos activos en la Tienda VIP'
+                      }
+                      subtitle={
+                        filterAffordableActive && catalogos.tiendas.tiendaVipItems.length > 0
+                          ? 'Desactiva "Solo disponibles" para ver todo el catálogo VIP.'
+                          : undefined
+                      }
                     />
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 h-auto min-w-0">
-                      {catalogos.tiendas.tiendaVipItems.map((item, idx) => {
-                        const disponibles = Number(item.disponibles ?? item.stock ?? 0);
-                        const hasStock = Number.isFinite(disponibles) && disponibles > 0;
-                        const transferible = item.transferible;
+                      {filteredTiendaVip.map(
+                        ({ item, disponibles, hasStock, priceCheck, canAfford }, idx) => {
+                          const transferible = item.transferible;
 
-                        return (
-                          <article
-                            key={item.id ?? `${item.nombre}-${idx}`}
-                            className="bg-portal-inner border border-portal-inner-border rounded-xl p-3.5 h-auto min-w-0 flex flex-col gap-2.5"
-                          >
-                            <div className="flex items-start justify-between gap-2 min-w-0">
-                              <div className="flex items-start gap-1.5 min-w-0">
-                                <IdBadge id={item.id} />
-                                <h3 className="text-sm font-medium text-portal-text break-words min-w-0">
-                                  {fmtText(item.nombre, 'Artículo VIP')}
-                                </h3>
+                          return (
+                            <article
+                              key={item.id ?? `${item.nombre}-${idx}`}
+                              className="bg-portal-inner border border-portal-inner-border rounded-xl p-3.5 h-auto min-w-0 flex flex-col gap-2.5"
+                            >
+                              <div className="flex items-start justify-between gap-2 min-w-0">
+                                <div className="flex items-start gap-1.5 min-w-0">
+                                  <IdBadge id={item.id} />
+                                  <h3 className="text-sm font-medium text-portal-text break-words min-w-0">
+                                    {fmtText(item.nombre, 'Artículo VIP')}
+                                  </h3>
+                                </div>
+                                {canAfford ? (
+                                  <AvailableBadge />
+                                ) : (
+                                  !priceCheck && (
+                                    <span className="font-portal-mono text-xs font-bold text-amber-300 shrink-0 tabular-nums">
+                                      {fmtNum(item.precio)}
+                                    </span>
+                                  )
+                                )}
                               </div>
-                              <span className="font-portal-mono text-xs font-bold text-amber-300 shrink-0 tabular-nums">
-                                {fmtNum(item.precio)}
-                              </span>
-                            </div>
 
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span
-                                className={`font-portal-mono text-[10px] uppercase px-2 py-0.5 rounded-full border ${
-                                  hasStock
-                                    ? 'bg-portal-success-bg border-portal-success-border text-portal-success'
-                                    : 'bg-portal-surface border-portal-border text-portal-muted'
-                                }`}
-                              >
-                                {hasStock ? `Stock: ${fmtNum(disponibles)}` : 'Agotado'}
-                              </span>
-
-                              {item.tipo && (
-                                <span className="font-portal-mono text-[10px] uppercase px-2 py-0.5 rounded bg-portal-surface border border-portal-border text-portal-muted">
-                                  {fmtText(item.tipo)}
-                                </span>
+                              {priceCheck && (
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <CostChip
+                                    label="coins"
+                                    value={item.precio}
+                                    isCoins
+                                    check={priceCheck}
+                                    defaultAccent
+                                  />
+                                </div>
                               )}
 
-                              {item.buff && (
-                                <span className="font-portal-mono text-[10px] px-2 py-0.5 rounded bg-portal-surface border border-portal-accent/30 text-portal-accent">
-                                  {fmtText(item.buff)}
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span
+                                  className={`font-portal-mono text-[10px] uppercase px-2 py-0.5 rounded-full border ${
+                                    hasStock
+                                      ? 'bg-portal-success-bg border-portal-success-border text-portal-success'
+                                      : 'bg-portal-surface border-portal-border text-portal-muted'
+                                  }`}
+                                >
+                                  {hasStock ? `Stock: ${fmtNum(disponibles)}` : 'Agotado'}
                                 </span>
-                              )}
 
-                              {transferible !== undefined && transferible !== null && (
-                                <span className="font-portal-mono text-[10px] px-2 py-0.5 rounded bg-portal-surface border border-portal-border text-portal-muted">
-                                  {transferible ? 'Transferible' : 'Intransferible'}
-                                </span>
-                              )}
-                            </div>
-                          </article>
-                        );
-                      })}
+                                {item.tipo && (
+                                  <span className="font-portal-mono text-[10px] uppercase px-2 py-0.5 rounded bg-portal-surface border border-portal-border text-portal-muted">
+                                    {fmtText(item.tipo)}
+                                  </span>
+                                )}
+
+                                {item.buff && (
+                                  <span className="font-portal-mono text-[10px] px-2 py-0.5 rounded bg-portal-surface border border-portal-accent/30 text-portal-accent">
+                                    {fmtText(item.buff)}
+                                  </span>
+                                )}
+
+                                {transferible !== undefined && transferible !== null && (
+                                  <span className="font-portal-mono text-[10px] px-2 py-0.5 rounded bg-portal-surface border border-portal-border text-portal-muted">
+                                    {transferible ? 'Transferible' : 'Intransferible'}
+                                  </span>
+                                )}
+                              </div>
+                            </article>
+                          );
+                        }
+                      )}
                     </div>
                   )}
                 </div>
@@ -1163,19 +1549,29 @@ const Catalogos = () => {
                       Concesionaria
                     </h2>
                     <span className="font-portal-mono text-[11px] text-portal-muted tabular-nums">
-                      {fmtNum(catalogos.automotriz.concesionaria.length)} en venta
+                      {filterAffordableActive
+                        ? `${fmtNum(filteredConcesionaria.length)} / ${fmtNum(catalogos.automotriz.concesionaria.length)} disponibles`
+                        : `${fmtNum(catalogos.automotriz.concesionaria.length)} en venta`}
                     </span>
                   </header>
 
-                  {catalogos.automotriz.concesionaria.length === 0 ? (
+                  {filteredConcesionaria.length === 0 ? (
                     <EmptyBox
                       icon="directions_car"
-                      title="Aún no hay vehículos publicados en la concesionaria"
-                      subtitle="Los fabricantes y dueños pueden publicar unidades con /venderauto en el bot."
+                      title={
+                        filterAffordableActive && catalogos.automotriz.concesionaria.length > 0
+                          ? 'Ningún vehículo disponible con tus fondos actuales'
+                          : 'Aún no hay vehículos publicados en la concesionaria'
+                      }
+                      subtitle={
+                        filterAffordableActive && catalogos.automotriz.concesionaria.length > 0
+                          ? 'Desactiva "Solo disponibles" para ver todas las unidades.'
+                          : 'Los fabricantes y dueños pueden publicar unidades con /venderauto en el bot.'
+                      }
                     />
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 h-auto min-w-0">
-                      {catalogos.automotriz.concesionaria.map((auto, idx) => (
+                      {filteredConcesionaria.map(({ auto, precio, priceCheck, canAfford }, idx) => (
                         <article
                           key={auto.id ?? `${auto.nombre}-${idx}`}
                           className="bg-portal-inner border border-portal-inner-border rounded-xl p-3.5 h-auto min-w-0 flex flex-col gap-2"
@@ -1184,10 +1580,29 @@ const Catalogos = () => {
                             <h3 className="text-sm font-medium text-portal-text truncate">
                               {fmtText(auto.nombre ?? auto.modelo, 'Vehículo')}
                             </h3>
-                            <span className="font-portal-mono text-xs font-bold text-portal-accent shrink-0 tabular-nums">
-                              {fmtNum(auto.precio ?? auto.precio_venta ?? auto.precio_minimo)}
-                            </span>
+                            {canAfford ? (
+                              <AvailableBadge />
+                            ) : (
+                              !priceCheck && (
+                                <span className="font-portal-mono text-xs font-bold text-portal-accent shrink-0 tabular-nums">
+                                  {fmtNum(precio)}
+                                </span>
+                              )
+                            )}
                           </div>
+
+                          {priceCheck && (
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <CostChip
+                                label="coins"
+                                value={precio}
+                                isCoins
+                                check={priceCheck}
+                                defaultAccent
+                              />
+                            </div>
+                          )}
+
                           <div className="flex flex-wrap items-center gap-2 text-[11px] font-portal-mono text-portal-muted">
                             <span className="tabular-nums">
                               Evasión: {fmtPct(auto.evasion ?? auto.evasion_pct)}
@@ -1218,55 +1633,77 @@ const Catalogos = () => {
                       Planos registrados
                     </h2>
                     <span className="font-portal-mono text-[11px] text-portal-muted tabular-nums">
-                      {fmtNum(catalogos.automotriz.planos.length)} patentes
+                      {filterAffordableActive
+                        ? `${fmtNum(filteredPlanos.length)} / ${fmtNum(catalogos.automotriz.planos.length)} disponibles`
+                        : `${fmtNum(catalogos.automotriz.planos.length)} patentes`}
                     </span>
                   </header>
 
-                  {catalogos.automotriz.planos.length === 0 ? (
+                  {filteredPlanos.length === 0 ? (
                     <EmptyBox
                       icon="architecture"
-                      title="Aún no hay planos automotrices publicados"
-                      subtitle="Registra tu propia patente automotriz desde el bot usando /creardiseño."
+                      title={
+                        filterAffordableActive && catalogos.automotriz.planos.length > 0
+                          ? 'Ningún plano automotriz alcanzable con tus recursos actuales'
+                          : 'Aún no hay planos automotrices publicados'
+                      }
+                      subtitle={
+                        filterAffordableActive && catalogos.automotriz.planos.length > 0
+                          ? 'Desactiva "Solo disponibles" o cambia la fuente de recursos.'
+                          : 'Registra tu propia patente automotriz desde el bot usando /creardiseño.'
+                      }
                     />
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 h-auto min-w-0">
-                      {catalogos.automotriz.planos.map((plano, idx) => {
-                        const prodCosts = normalizeCostEntries(plano.costos_produccion);
-                        return (
-                          <article
-                            key={plano.id ?? `${plano.nombre}-${idx}`}
-                            className="bg-portal-inner border border-portal-inner-border rounded-xl p-3.5 h-auto min-w-0 flex flex-col gap-2"
-                          >
-                            <div className="flex items-start justify-between gap-2 min-w-0">
-                              <h3 className="text-sm font-medium text-portal-text truncate">
-                                {fmtText(plano.nombre ?? plano.modelo, 'Plano')}
-                              </h3>
-                              <span className="font-portal-mono text-[11px] text-portal-accent shrink-0 tabular-nums">
-                                {fmtPct(plano.evasion ?? plano.evasion_pct)} evasión
-                              </span>
-                            </div>
-                            <span className="text-[11px] text-portal-muted truncate">
-                              Creador: <strong className="text-portal-text font-medium">{fmtText(plano.creador)}</strong>
+                      {filteredPlanos.map(({ plano, prodCosts, evalRes, canAfford }, idx) => (
+                        <article
+                          key={plano.id ?? `${plano.nombre}-${idx}`}
+                          className="bg-portal-inner border border-portal-inner-border rounded-xl p-3.5 h-auto min-w-0 flex flex-col gap-2"
+                        >
+                          <div className="flex items-start justify-between gap-2 min-w-0">
+                            <h3 className="text-sm font-medium text-portal-text truncate">
+                              {fmtText(plano.nombre ?? plano.modelo, 'Plano')}
+                            </h3>
+                            <span className="font-portal-mono text-[11px] text-portal-accent shrink-0 tabular-nums">
+                              {fmtPct(plano.evasion ?? plano.evasion_pct)} evasión
                             </span>
-                            {prodCosts.length > 0 ? (
-                              <div className="flex flex-wrap gap-1.5 pt-1">
-                                {prodCosts.map((c) => (
-                                  <span
-                                    key={c.key}
-                                    className="font-portal-mono text-[10px] px-2 py-0.5 rounded bg-portal-surface border border-portal-border text-portal-muted tabular-nums"
-                                  >
-                                    {c.label}: {fmtNum(c.value)}
-                                  </span>
-                                ))}
-                              </div>
-                            ) : hasVal(plano.costos_produccion) ? (
-                              <span className="font-portal-mono text-[11px] text-portal-muted tabular-nums">
-                                Producción: {fmtNum(plano.costos_produccion)}
-                              </span>
-                            ) : null}
-                          </article>
-                        );
-                      })}
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2 min-w-0">
+                            <span className="text-[11px] text-portal-muted truncate">
+                              Creador:{' '}
+                              <strong className="text-portal-text font-medium">
+                                {fmtText(plano.creador)}
+                              </strong>
+                            </span>
+                            {canAfford && <AvailableBadge />}
+                          </div>
+
+                          {prodCosts.length > 0 ? (
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                              {prodCosts.map((c) => (
+                                <CostChip
+                                  key={c.key}
+                                  label={c.label}
+                                  value={c.value}
+                                  isCoins={normalizeResourceKey(c.key || c.label) === 'coins'}
+                                  check={evalRes.checks[c.key] ?? null}
+                                />
+                              ))}
+                            </div>
+                          ) : hasVal(plano.costos_produccion) ? (
+                            <div className="flex flex-wrap gap-1.5 pt-1">
+                              <CostChip
+                                label="Producción"
+                                value={plano.costos_produccion}
+                                isCoins
+                                check={evalRes.checks.__coins__ ?? null}
+                                defaultAccent
+                              />
+                            </div>
+                          ) : null}
+                        </article>
+                      ))}
                     </div>
                   )}
                 </div>
@@ -1361,17 +1798,30 @@ const Catalogos = () => {
                       Catálogo de casas
                     </h2>
                     <span className="font-portal-mono text-[11px] text-portal-muted tabular-nums">
-                      {fmtNum(catalogos.propiedades.casas.length)} modelos
+                      {filterAffordableActive
+                        ? `${fmtNum(filteredCasas.length)} / ${fmtNum(catalogos.propiedades.casas.length)} disponibles`
+                        : `${fmtNum(catalogos.propiedades.casas.length)} modelos`}
                     </span>
                   </header>
 
-                  {catalogos.propiedades.casas.length === 0 ? (
-                    <EmptyBox icon="home" title="Sin modelos de casas disponibles" />
+                  {filteredCasas.length === 0 ? (
+                    <EmptyBox
+                      icon="home"
+                      title={
+                        filterAffordableActive && catalogos.propiedades.casas.length > 0
+                          ? 'Ninguna casa alcanzable con tus recursos actuales'
+                          : 'Sin modelos de casas disponibles'
+                      }
+                      subtitle={
+                        filterAffordableActive && catalogos.propiedades.casas.length > 0
+                          ? 'Desactiva "Solo disponibles" o cambia la fuente de recursos.'
+                          : undefined
+                      }
+                    />
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 h-auto min-w-0">
-                      {catalogos.propiedades.casas.map((casa, idx) => {
-                        const recursos = extractResourceCosts(casa);
-                        return (
+                      {filteredCasas.map(
+                        ({ casa, recursos, hasCoinsCost, costoCoins, evalRes, canAfford }, idx) => (
                           <article
                             key={casa.id ?? `${casa.nombre ?? casa.tipo}-${idx}`}
                             className="bg-portal-inner border border-portal-inner-border rounded-xl p-4 h-auto min-w-0 flex flex-col gap-2.5"
@@ -1388,6 +1838,12 @@ const Catalogos = () => {
                               </span>
                             </div>
 
+                            {canAfford && (
+                              <div className="flex items-center">
+                                <AvailableBadge />
+                              </div>
+                            )}
+
                             {casa.descripcion && (
                               <p className="text-xs text-portal-muted leading-relaxed">
                                 {casa.descripcion}
@@ -1395,21 +1851,28 @@ const Catalogos = () => {
                             )}
 
                             <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                              <span className="font-portal-mono text-[11px] px-2 py-0.5 rounded bg-portal-surface border border-portal-accent/30 text-portal-accent tabular-nums">
-                                {fmtNum(casa.costo_coins ?? casa.precio ?? casa.costo ?? 0)} coins
-                              </span>
+                              {hasCoinsCost && (
+                                <CostChip
+                                  label="coins"
+                                  value={costoCoins}
+                                  isCoins
+                                  check={evalRes.checks.__coins__ ?? null}
+                                  defaultAccent
+                                />
+                              )}
                               {recursos.map((r) => (
-                                <span
+                                <CostChip
                                   key={r.key}
-                                  className="font-portal-mono text-[10px] px-2 py-0.5 rounded bg-portal-surface border border-portal-border text-portal-muted tabular-nums"
-                                >
-                                  {r.label}: {fmtNum(r.value)}
-                                </span>
+                                  label={r.label}
+                                  value={r.value}
+                                  isCoins={normalizeResourceKey(r.key || r.label) === 'coins'}
+                                  check={evalRes.checks[r.key] ?? null}
+                                />
                               ))}
                             </div>
                           </article>
-                        );
-                      })}
+                        )
+                      )}
                     </div>
                   )}
                 </div>
@@ -1532,139 +1995,169 @@ const Catalogos = () => {
                     />
                   ) : (
                     <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 h-auto min-w-0">
-                      {filteredInfra.map((ed, idx) => {
-                        const soloGobierno = isSoloGobiernoBuilding(ed);
-                        const resourceCosts = extractResourceCosts(ed);
-                        const costoCoins = ed.costo_coins ?? ed.precio ?? ed.costo;
-                        const costoCoinsNum = Number(costoCoins);
-                        const hasCoinsCost =
-                          hasVal(costoCoins) &&
-                          typeof costoCoins !== 'object' &&
-                          (!Number.isFinite(costoCoinsNum) || costoCoinsNum > 0 || resourceCosts.length === 0);
-                        const produccionText = formatProduccion(ed);
-                        const consumoPasivoText = formatConsumoPasivo(ed);
-                        const consumoEnergia = ed.consumo_energia ?? ed.energia ?? 0;
-                        const mantDiarioNum = Number(ed.mantenimiento_diario ?? 0);
-                        const hasMantDiario = Number.isFinite(mantDiarioNum) && mantDiarioNum > 0;
-                        const requisito = fmtText(ed.requisito ?? ed.requisitos, '');
+                      {filteredInfra.map(
+                        (
+                          {
+                            ed,
+                            soloGobierno,
+                            resourceCosts,
+                            hasCoinsCost,
+                            costoCoins,
+                            evalRes,
+                            reqInfo,
+                            canAfford,
+                          },
+                          idx
+                        ) => {
+                          const produccionText = formatProduccion(ed);
+                          const consumoPasivoText = formatConsumoPasivo(ed);
+                          const consumoEnergia = ed.consumo_energia ?? ed.energia ?? 0;
+                          const mantDiarioNum = Number(ed.mantenimiento_diario ?? 0);
+                          const hasMantDiario = Number.isFinite(mantDiarioNum) && mantDiarioNum > 0;
 
-                        return (
-                          <article
-                            key={ed.id ?? `${ed.nombre}-${idx}`}
-                            className="bg-portal-inner border border-portal-inner-border rounded-xl p-4 h-auto min-w-0 flex flex-col gap-3"
-                          >
-                            {/* Cabecera: #ID + Nombre + Badge de tipo */}
-                            <div className="flex items-start justify-between gap-2 min-w-0">
-                              <div className="flex items-start gap-1.5 min-w-0">
-                                <IdBadge id={ed.id} />
-                                <h3 className="text-sm font-bold text-portal-text break-words min-w-0 leading-snug">
-                                  {fmtText(ed.nombre, 'Edificio')}
-                                </h3>
-                              </div>
-                              <span
-                                className={`font-portal-mono text-[10px] uppercase px-2 py-0.5 rounded-full border shrink-0 whitespace-nowrap ${
-                                  soloGobierno
-                                    ? 'bg-portal-surface border-portal-accent/35 text-portal-accent'
-                                    : 'bg-amber-500/10 border-amber-500/35 text-amber-300'
-                                }`}
-                              >
-                                {soloGobierno ? 'Solo Gobierno' : 'Gobierno / Empresa'}
-                              </span>
-                            </div>
-
-                            {ed.descripcion && (
-                              <p className="text-xs text-portal-muted leading-relaxed">
-                                {ed.descripcion}
-                              </p>
-                            )}
-
-                            {/* Producción por hora y consumo energético */}
-                            <dl className="flex flex-col gap-2 text-[11px] font-portal-mono min-w-0">
-                              <div className="bg-portal-surface border border-portal-border rounded-lg px-2.5 py-2 min-w-0">
-                                <dt className="text-[10px] text-portal-muted uppercase">Prod. / h</dt>
-                                <dd className="text-portal-success font-bold tabular-nums break-words leading-snug mt-0.5">
-                                  {produccionText}
-                                </dd>
+                          return (
+                            <article
+                              key={ed.id ?? `${ed.nombre}-${idx}`}
+                              className="bg-portal-inner border border-portal-inner-border rounded-xl p-4 h-auto min-w-0 flex flex-col gap-3"
+                            >
+                              {/* Cabecera: #ID + Nombre + Badge de tipo */}
+                              <div className="flex items-start justify-between gap-2 min-w-0">
+                                <div className="flex items-start gap-1.5 min-w-0">
+                                  <IdBadge id={ed.id} />
+                                  <h3 className="text-sm font-bold text-portal-text break-words min-w-0 leading-snug">
+                                    {fmtText(ed.nombre, 'Edificio')}
+                                  </h3>
+                                </div>
+                                <span
+                                  className={`font-portal-mono text-[10px] uppercase px-2 py-0.5 rounded-full border shrink-0 whitespace-nowrap ${
+                                    soloGobierno
+                                      ? 'bg-portal-surface border-portal-accent/35 text-portal-accent'
+                                      : 'bg-amber-500/10 border-amber-500/35 text-amber-300'
+                                  }`}
+                                >
+                                  {soloGobierno ? 'Solo Gobierno' : 'Gobierno / Empresa'}
+                                </span>
                               </div>
 
-                              <div
-                                className={`grid gap-2 min-w-0 ${
-                                  hasMantDiario ? 'grid-cols-2' : 'grid-cols-1'
-                                }`}
-                              >
-                                <div className="bg-portal-surface border border-portal-border rounded-lg px-2.5 py-1.5 min-w-0">
+                              {canAfford && (
+                                <div className="flex items-center">
+                                  <AvailableBadge />
+                                </div>
+                              )}
+
+                              {ed.descripcion && (
+                                <p className="text-xs text-portal-muted leading-relaxed">
+                                  {ed.descripcion}
+                                </p>
+                              )}
+
+                              {/* Producción por hora y consumo energético */}
+                              <dl className="flex flex-col gap-2 text-[11px] font-portal-mono min-w-0">
+                                <div className="bg-portal-surface border border-portal-border rounded-lg px-2.5 py-2 min-w-0">
                                   <dt className="text-[10px] text-portal-muted uppercase">
-                                    Consumo energía
+                                    Prod. / h
                                   </dt>
-                                  <dd className="text-portal-text font-bold tabular-nums mt-0.5">
-                                    {fmtDec(consumoEnergia)} ⚡
+                                  <dd className="text-portal-success font-bold tabular-nums break-words leading-snug mt-0.5">
+                                    {produccionText}
                                   </dd>
                                 </div>
 
-                                {hasMantDiario && (
+                                <div
+                                  className={`grid gap-2 min-w-0 ${
+                                    hasMantDiario ? 'grid-cols-2' : 'grid-cols-1'
+                                  }`}
+                                >
                                   <div className="bg-portal-surface border border-portal-border rounded-lg px-2.5 py-1.5 min-w-0">
                                     <dt className="text-[10px] text-portal-muted uppercase">
-                                      Mant. diario
+                                      Consumo energía
                                     </dt>
-                                    <dd className="text-amber-300 font-bold tabular-nums break-words mt-0.5">
-                                      {fmtNum(mantDiarioNum)} coins/día
+                                    <dd className="text-portal-text font-bold tabular-nums mt-0.5">
+                                      {fmtDec(consumoEnergia)} ⚡
+                                    </dd>
+                                  </div>
+
+                                  {hasMantDiario && (
+                                    <div className="bg-portal-surface border border-portal-border rounded-lg px-2.5 py-1.5 min-w-0">
+                                      <dt className="text-[10px] text-portal-muted uppercase">
+                                        Mant. diario
+                                      </dt>
+                                      <dd className="text-amber-300 font-bold tabular-nums break-words mt-0.5">
+                                        {fmtNum(mantDiarioNum)} coins/día
+                                      </dd>
+                                    </div>
+                                  )}
+                                </div>
+
+                                {consumoPasivoText && (
+                                  <div className="bg-portal-danger/10 border border-portal-danger/30 rounded-lg px-2.5 py-1.5 min-w-0">
+                                    <dt className="text-[10px] text-portal-danger/80 uppercase">
+                                      Consumo pasivo / h
+                                    </dt>
+                                    <dd className="text-portal-danger font-bold tabular-nums break-words leading-snug mt-0.5">
+                                      {consumoPasivoText}
                                     </dd>
                                   </div>
                                 )}
+                              </dl>
+
+                              {/* Costos completos de construcción */}
+                              <div className="flex flex-col gap-1.5 min-w-0">
+                                <span className="font-portal-mono text-[10px] uppercase text-portal-muted">
+                                  Costo de construcción
+                                </span>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  {hasCoinsCost && (
+                                    <CostChip
+                                      label="coins"
+                                      value={costoCoins}
+                                      isCoins
+                                      check={evalRes.checks.__coins__ ?? null}
+                                      defaultAccent
+                                    />
+                                  )}
+                                  {resourceCosts.map((c) => (
+                                    <CostChip
+                                      key={c.key}
+                                      label={c.label}
+                                      value={c.value}
+                                      isCoins={normalizeResourceKey(c.key || c.label) === 'coins'}
+                                      check={evalRes.checks[c.key] ?? null}
+                                    />
+                                  ))}
+                                </div>
                               </div>
 
-                              {consumoPasivoText && (
-                                <div className="bg-portal-danger/10 border border-portal-danger/30 rounded-lg px-2.5 py-1.5 min-w-0">
-                                  <dt className="text-[10px] text-portal-danger/80 uppercase">
-                                    Consumo pasivo / h
-                                  </dt>
-                                  <dd className="text-portal-danger font-bold tabular-nums break-words leading-snug mt-0.5">
-                                    {consumoPasivoText}
-                                  </dd>
+                              {/* Requisito legible (resuelve #id -> nombre del edificio y estado en Mi Nación) */}
+                              {reqInfo && (
+                                <div
+                                  className={`pt-2 border-t border-portal-border flex items-start gap-1.5 text-[11px] min-w-0 ${
+                                    reqInfo.fulfilled ? 'text-portal-success' : 'text-portal-muted'
+                                  }`}
+                                >
+                                  <span
+                                    className={`material-symbols-outlined text-[15px] shrink-0 mt-0.5 ${
+                                      reqInfo.fulfilled ? 'text-portal-success' : 'text-amber-300'
+                                    }`}
+                                    aria-hidden="true"
+                                  >
+                                    {reqInfo.fulfilled ? 'lock_open' : 'lock'}
+                                  </span>
+                                  <span className="break-words leading-snug">
+                                    <strong
+                                      className={`font-medium ${
+                                        reqInfo.fulfilled ? 'text-portal-success' : 'text-portal-text'
+                                      }`}
+                                    >
+                                      Requiere:
+                                    </strong>{' '}
+                                    {reqInfo.displayText}
+                                  </span>
                                 </div>
                               )}
-                            </dl>
-
-                            {/* Costos completos de construcción */}
-                            <div className="flex flex-col gap-1.5 min-w-0">
-                              <span className="font-portal-mono text-[10px] uppercase text-portal-muted">
-                                Costo de construcción
-                              </span>
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                {hasCoinsCost && (
-                                  <span className="font-portal-mono text-[10px] px-2 py-0.5 rounded bg-portal-surface border border-portal-accent/30 text-portal-accent tabular-nums">
-                                    {fmtNum(costoCoins)} coins
-                                  </span>
-                                )}
-                                {resourceCosts.map((c) => (
-                                  <span
-                                    key={c.key}
-                                    className="font-portal-mono text-[10px] px-2 py-0.5 rounded bg-portal-surface border border-portal-border text-portal-text tabular-nums"
-                                  >
-                                    {c.label}: {fmtNum(c.value)}
-                                  </span>
-                                ))}
-                              </div>
-                            </div>
-
-                            {/* Requisito (si existe) */}
-                            {requisito && (
-                              <div className="pt-2 border-t border-portal-border flex items-start gap-1.5 text-[11px] text-portal-muted min-w-0">
-                                <span
-                                  className="material-symbols-outlined text-[14px] text-amber-300 shrink-0 mt-0.5"
-                                  aria-hidden="true"
-                                >
-                                  lock
-                                </span>
-                                <span className="break-words leading-snug">
-                                  <strong className="text-portal-text font-medium">Requisito:</strong>{' '}
-                                  {requisito}
-                                </span>
-                              </div>
-                            )}
-                          </article>
-                        );
-                      })}
+                            </article>
+                          );
+                        }
+                      )}
                     </div>
                   )}
                 </div>

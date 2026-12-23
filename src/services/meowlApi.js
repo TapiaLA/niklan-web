@@ -83,6 +83,15 @@ const requestMeowlApi = async (
     );
   }
 
+  if (response.status === 422) {
+    throw new MeowlApiError(
+      data?.error ||
+        data?.mensaje ||
+        'La partida no pudo validarse en el servidor. Intenta iniciar una nueva partida.',
+      { status: 422, code: 'VALIDATION_ERROR', data }
+    );
+  }
+
   if (response.status === 429) {
     const retryAfterHeader = response.headers.get('Retry-After');
     const retryAfter = retryAfterHeader ? parseInt(retryAfterHeader, 10) : null;
@@ -149,3 +158,27 @@ export const getMeowlHealth = async () => {
   const latencyMs = Math.max(1, Math.round(endedAt - startedAt));
   return { ok: true, latencyMs, data };
 };
+
+// Bloque 5.0 — Meowl 2D (Anti-Cheat & Ranking)
+export const getJuegoEstado = (accessToken = null, modo = 'alpha_arcade') => {
+  const query = encodeURIComponent(modo || 'alpha_arcade');
+  return requestMeowlApi(`/api/meowl/juego/estado?modo=${query}`, {
+    method: 'GET',
+    accessToken: accessToken || undefined,
+    requireAuth: Boolean(accessToken),
+  });
+};
+
+export const iniciarJuego = (accessToken, modo = 'alpha_arcade') =>
+  requestMeowlApi('/api/meowl/juego/iniciar', {
+    method: 'POST',
+    accessToken,
+    body: { modo },
+  });
+
+export const finalizarJuego = (accessToken, payload) =>
+  requestMeowlApi('/api/meowl/juego/finalizar', {
+    method: 'POST',
+    accessToken,
+    body: payload,
+  });

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react';
 import { BrowserRouter as Router, Routes, Route, Outlet } from 'react-router-dom';
 import { AuthProvider } from './context/AuthProvider';
 import ScrollToTop from './components/ScrollToTop';
@@ -22,6 +23,16 @@ import Catalogos from './pages/Catalogos';
 import Help from './pages/Help';
 import Login from './pages/Login';
 import Perfil from './pages/Perfil';
+
+// Carga diferida (lazy) de Meowl 2D para que KAPLAY no aumente el peso inicial del Home (/)
+const Meowl2D = lazy(() => import('./pages/Meowl2D'));
+
+const GameRouteFallback = () => (
+  <div className="w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-16 flex flex-col items-center justify-center gap-3 text-center">
+    <div className="w-9 h-9 rounded-full border-2 border-portal-border border-t-portal-accent animate-spin" />
+    <p className="font-portal-mono text-xs text-portal-muted">Cargando motor Meowl 2D...</p>
+  </div>
+);
 
 const PublicSiteLayout = () => (
   <div className="min-h-screen flex flex-col">
@@ -49,6 +60,14 @@ function App() {
           {/* Panel unificado Niklan & Meowl con App Shell responsivo */}
           <Route element={<MeowlAppShell />}>
             <Route path="/juegos/meowl" element={<MeowlHub />} />
+            <Route
+              path="/juegos/meowl-2d"
+              element={
+                <Suspense fallback={<GameRouteFallback />}>
+                  <Meowl2D />
+                </Suspense>
+              }
+            />
             <Route path="/catalogos" element={<Catalogos />} />
             <Route path="/help" element={<Help />} />
             <Route path="/perfil" element={<Perfil />} />

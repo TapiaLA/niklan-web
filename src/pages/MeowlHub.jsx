@@ -146,17 +146,32 @@ const MeowlHub = () => {
                 <span>{statusBadge.label}</span>
               </span>
 
-              <a
-                href={MEOWL_GROUP_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="w-full md:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-portal-accent text-portal-on-accent font-display text-sm font-bold whitespace-nowrap hover:opacity-90 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-portal-accent"
-              >
-                <span className="material-symbols-outlined text-[19px]" aria-hidden="true">
-                  groups
-                </span>
-                <span>Unirse al grupo de Meowl</span>
-              </a>
+              <div className="flex flex-col sm:flex-row md:flex-col lg:flex-row gap-2.5 w-full md:w-auto">
+                <Link
+                  to="/juegos/meowl-2d"
+                  className="w-full md:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-portal-inner border border-portal-accent/50 hover:border-portal-accent text-portal-accent font-display text-sm font-bold whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-portal-accent"
+                >
+                  <span className="material-symbols-outlined text-[19px]" aria-hidden="true">
+                    sports_esports
+                  </span>
+                  <span>Meowl 2D</span>
+                  <span className="font-portal-mono text-[10px] uppercase px-1.5 py-0.5 rounded bg-portal-accent/15 border border-portal-accent/35 text-portal-accent">
+                    Alpha
+                  </span>
+                </Link>
+
+                <a
+                  href={MEOWL_GROUP_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full md:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-portal-accent text-portal-on-accent font-display text-sm font-bold whitespace-nowrap hover:opacity-90 transition-opacity focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-portal-accent"
+                >
+                  <span className="material-symbols-outlined text-[19px]" aria-hidden="true">
+                    groups
+                  </span>
+                  <span>Unirse al grupo de Meowl</span>
+                </a>
+              </div>
             </div>
           </article>
         </section>

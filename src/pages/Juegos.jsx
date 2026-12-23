@@ -142,7 +142,7 @@ const Juegos = () => {
                           to={juego.route}
                           className="flex-1 min-h-[44px] inline-flex items-center justify-center gap-2 bg-primary-fixed text-black font-label-caps uppercase text-xs font-bold px-4 py-2.5 rounded-lg hover:bg-white transition-colors"
                         >
-                          <span>Entrar a Meowl</span>
+                          <span>{juego.primaryActionLabel || 'Entrar a Meowl'}</span>
                           <span className="material-symbols-outlined text-base">arrow_forward</span>
                         </Link>
 
@@ -152,7 +152,7 @@ const Juegos = () => {
                             className="min-h-[44px] inline-flex items-center justify-center gap-1.5 bg-white/5 border border-white/10 text-zinc-200 hover:border-primary-fixed hover:text-primary-fixed font-label-caps uppercase text-xs px-4 py-2.5 rounded-lg transition-colors"
                           >
                             <span className="material-symbols-outlined text-sm">menu_book</span>
-                            <span>/help</span>
+                            <span>{juego.secondaryAction.label || '/help'}</span>
                           </Link>
                         )}
                       </>

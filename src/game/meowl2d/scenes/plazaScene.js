@@ -1,0 +1,383 @@
+import { PALETTE, SPRITE_SCALE, TILE_SIZE } from '../palette';
+import {
+  BENCHES,
+  LAMPS,
+  LANDMARKS,
+  MAP_COLS,
+  MAP_HEIGHT_PX,
+  MAP_ROWS,
+  MAP_WIDTH_PX,
+  PLAYER_SPAWN,
+  TERRAIN_GRID,
+  TREES,
+} from '../mapData';
+
+const PLAYER_SPEED = 152;
+const PLAYER_HALF_W = 10;
+const PLAYER_HALF_H = 7;
+
+const rectsOverlap = (ax, ay, aw, ah, bx, by, bw, bh) =>
+  ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+
+const clamp = (val, min, max) => Math.max(min, Math.min(max, val));
+
+export const registerPlazaScene = (k, bridge) => {
+  k.scene('plaza', () => {
+    const profile = bridge.getProfile();
+    const colliders = [];
+
+    // 1. Terreno base (z = -1000)
+    for (let row = 0; row < MAP_ROWS; row++) {
+      for (let col = 0; col < MAP_COLS; col++) {
+        const ch = TERRAIN_GRID[row][col];
+        const x = col * TILE_SIZE;
+        const y = row * TILE_SIZE;
+
+        let spriteName = 'tile_cobble_a';
+        let animName = null;
+        if (ch === ',') spriteName = 'tile_cobble_b';
+        else if (ch === 'g') spriteName = 'tile_grass_a';
+        else if (ch === 'f') spriteName = 'tile_grass_b';
+        else if (ch === 'c') spriteName = 'tile_curb';
+        else if (ch === 'w') {
+          spriteName = 'tile_fountain_water';
+          animName = 'flow';
+          // El agua de la fuente es sólida
+          colliders.push({ x: x + 2, y: y + 2, w: TILE_SIZE - 4, h: TILE_SIZE - 4 });
+        }
+
+        k.add([
+          k.sprite(spriteName, animName ? { anim: animName } : undefined),
+          k.pos(x, y),
+          k.scale(SPRITE_SCALE),
+          k.z(-1000),
+        ]);
+      }
+    }
+
+    // 2. Edificios / Landmarks 3/4 con Y-sorting (anchor en base)
+    LANDMARKS.forEach((lm) => {
+      const animOpt =
+        lm.sprite === 'prop_blackmarket'
+          ? { anim: 'neon' }
+          : lm.sprite === 'prop_portal'
+            ? { anim: 'pulse' }
+            : undefined;
+
+      k.add([
+        k.sprite(lm.sprite, animOpt),
+        k.pos(lm.x, lm.y),
+        k.anchor('bot'),
+        k.scale(SPRITE_SCALE),
+        k.z(Math.floor(lm.y)),
+      ]);
+
+      colliders.push({
+        x: lm.x + lm.collider.offsetX,
+        y: lm.y + lm.collider.offsetY,
+        w: lm.collider.w,
+        h: lm.collider.h,
+      });
+    });
+
+    // 3. Árboles nocturnos (Y-sorted: tronco colisiona, copa caminable por detrás)
+    TREES.forEach(({ col, row }) => {
+      const x = col * TILE_SIZE + TILE_SIZE / 2;
+      const y = row * TILE_SIZE + TILE_SIZE;
+      k.add([
+        k.sprite('prop_tree'),
+        k.pos(x, y),
+        k.anchor('bot'),
+        k.scale(SPRITE_SCALE),
+        k.z(Math.floor(y)),
+      ]);
+      colliders.push({ x: x - 9, y: y - 14, w: 18, h: 12 });
+    });
+
+    // 4. Bancas coloniales
+    BENCHES.forEach(({ col, row }) => {
+      const x = col * TILE_SIZE + TILE_SIZE / 2;
+      const y = row * TILE_SIZE + TILE_SIZE;
+      k.add([
+        k.sprite('prop_bench'),
+        k.pos(x, y),
+        k.anchor('bot'),
+        k.scale(SPRITE_SCALE),
+        k.z(Math.floor(y)),
+      ]);
+      colliders.push({ x: x - 20, y: y - 14, w: 40, h: 12 });
+    });
+
+    // 5. Faroles coloniales con halo cálido ámbar
+    LAMPS.forEach(({ col, row }) => {
+      const x = col * TILE_SIZE + TILE_SIZE / 2;
+      const y = row * TILE_SIZE + TILE_SIZE;
+      // Halo cálido semitransparente
+      k.add([
+        k.sprite('fx_lamp_halo'),
+        k.pos(x, y - 42),
+        k.anchor('center'),
+        k.scale(2.1),
+        k.opacity(0.8),
+        k.z(Math.floor(y) + 400),
+      ]);
+      k.add([
+        k.sprite('prop_lamp'),
+        k.pos(x, y),
+        k.anchor('bot'),
+        k.scale(SPRITE_SCALE),
+        k.z(Math.floor(y)),
+      ]);
+      colliders.push({ x: x - 6, y: y - 10, w: 12, h: 10 });
+    });
+
+    // 6. Jugador chibi (16x24 escalado 2x => 32x48)
+    let facing = 'down';
+    let isMoving = false;
+    const player = k.add([
+      k.sprite('player_sheet', { anim: 'idle_down' }),
+      k.pos(PLAYER_SPAWN.x, PLAYER_SPAWN.y),
+      k.anchor('bot'),
+      k.scale(SPRITE_SCALE),
+      k.z(Math.floor(PLAYER_SPAWN.y)),
+    ]);
+
+    // Etiqueta discreta con alias y Grado sobre el jugador
+    const labelText = profile.vinculado
+      ? `${profile.alias} · G${profile.nivel}`
+      : 'Visitante';
+
+    const nameBg = k.add([
+      k.rect(Math.max(58, labelText.length * 6.5 + 14), 17, { radius: 5 }),
+      k.pos(player.pos.x, player.pos.y - 54),
+      k.anchor('center'),
+      k.color(13, 14, 16),
+      k.opacity(0.78),
+      k.z(9000),
+    ]);
+
+    const nameLabel = k.add([
+      k.text(labelText, { size: 10 }),
+      k.pos(player.pos.x, player.pos.y - 54),
+      k.anchor('center'),
+      k.color(profile.vinculado ? k.Color.fromHex(PALETTE.cyan) : k.rgb(210, 214, 224)),
+      k.z(9001),
+    ]);
+
+    // 7. Mascota acompañante (sigue a ~1 tile usando historial de posiciones)
+    let pet = null;
+    const trail = [];
+    if (profile.petSpecies) {
+      pet = k.add([
+        k.sprite('pet_sheet', { anim: 'hop' }),
+        k.pos(PLAYER_SPAWN.x - 28, PLAYER_SPAWN.y + 4),
+        k.anchor('bot'),
+        k.scale(SPRITE_SCALE),
+        k.z(Math.floor(PLAYER_SPAWN.y)),
+      ]);
+      for (let i = 0; i < 18; i++) {
+        trail.push({ x: PLAYER_SPAWN.x - 24, y: PLAYER_SPAWN.y + 2 });
+      }
+    }
+
+    // 8. Indicador flotante [E] / [A] sobre el punto interactivo más cercano
+    const promptBg = k.add([
+      k.rect(128, 22, { radius: 6 }),
+      k.pos(0, 0),
+      k.anchor('center'),
+      k.color(13, 14, 16),
+      k.outline(1, k.Color.fromHex(PALETTE.cyan)),
+      k.opacity(0),
+      k.z(9100),
+    ]);
+    const promptText = k.add([
+      k.text('', { size: 10 }),
+      k.pos(0, 0),
+      k.anchor('center'),
+      k.color(k.Color.fromHex(PALETTE.cyan)),
+      k.opacity(0),
+      k.z(9101),
+    ]);
+
+    let nearbyLandmark = null;
+
+    const canStandAt = (nx, ny) => {
+      const minX = 16;
+      const maxX = MAP_WIDTH_PX - 16;
+      const minY = 24;
+      const maxY = MAP_HEIGHT_PX - 10;
+      if (nx < minX || nx > maxX || ny < minY || ny > maxY) return false;
+
+      const boxX = nx - PLAYER_HALF_W;
+      const boxY = ny - PLAYER_HALF_H * 2;
+      const boxW = PLAYER_HALF_W * 2;
+      const boxH = PLAYER_HALF_H * 2;
+
+      for (let i = 0; i < colliders.length; i++) {
+        const c = colliders[i];
+        if (rectsOverlap(boxX, boxY, boxW, boxH, c.x, c.y, c.w, c.h)) {
+          return false;
+        }
+      }
+      return true;
+    };
+
+    const triggerInteract = () => {
+      if (bridge.isDialogOpen()) return;
+      if (nearbyLandmark) {
+        bridge.onInteract(nearbyLandmark.id);
+      }
+    };
+
+    // Escuchar interacción por teclado y botón táctil A
+    k.onKeyPress('e', triggerInteract);
+    k.onKeyPress('space', triggerInteract);
+    bridge.setActionHandler(triggerInteract);
+
+    // Posicionar cámara inicial sin salto
+    const computeClampedCam = (targetX, targetY) => {
+      const vw = k.width();
+      const vh = k.height();
+      const cx =
+        vw >= MAP_WIDTH_PX
+          ? MAP_WIDTH_PX / 2
+          : clamp(targetX, vw / 2, MAP_WIDTH_PX - vw / 2);
+      const cy =
+        vh >= MAP_HEIGHT_PX
+          ? MAP_HEIGHT_PX / 2
+          : clamp(targetY, vh / 2, MAP_HEIGHT_PX - vh / 2);
+      return k.vec2(cx, cy);
+    };
+
+    let camCurrent = computeClampedCam(player.pos.x, player.pos.y - 16);
+    k.camPos(camCurrent);
+
+    // Loop principal de la Plaza
+    k.onUpdate(() => {
+      const dt = Math.min(k.dt(), 0.05);
+      const dialogOpen = bridge.isDialogOpen();
+
+      let dx = 0;
+      let dy = 0;
+
+      if (!dialogOpen) {
+        const vInput = bridge.getVirtualInput();
+        if (k.isKeyDown('left') || k.isKeyDown('a') || vInput.left) dx -= 1;
+        if (k.isKeyDown('right') || k.isKeyDown('d') || vInput.right) dx += 1;
+        if (k.isKeyDown('up') || k.isKeyDown('w') || vInput.up) dy -= 1;
+        if (k.isKeyDown('down') || k.isKeyDown('s') || vInput.down) dy += 1;
+      }
+
+      const movingNow = dx !== 0 || dy !== 0;
+
+      if (movingNow) {
+        const len = Math.hypot(dx, dy);
+        const stepX = (dx / len) * PLAYER_SPEED * dt;
+        const stepY = (dy / len) * PLAYER_SPEED * dt;
+
+        // Deslizamiento independiente en ejes X e Y para movimiento limpio
+        if (canStandAt(player.pos.x + stepX, player.pos.y)) {
+          player.pos.x += stepX;
+        }
+        if (canStandAt(player.pos.x, player.pos.y + stepY)) {
+          player.pos.y += stepY;
+        }
+
+        const nextFacing =
+          Math.abs(dx) > Math.abs(dy)
+            ? dx < 0
+              ? 'left'
+              : 'right'
+            : dy < 0
+              ? 'up'
+              : 'down';
+
+        if (!isMoving || nextFacing !== facing) {
+          facing = nextFacing;
+          player.play(`walk_${facing}`);
+        }
+        isMoving = true;
+
+        // Registrar huella para mascota acompañante
+        if (pet) {
+          const last = trail[trail.length - 1];
+          if (!last || Math.hypot(player.pos.x - last.x, player.pos.y - last.y) >= 4) {
+            trail.push({ x: player.pos.x, y: player.pos.y });
+            if (trail.length > 14) {
+              trail.shift();
+            }
+          }
+        }
+      } else if (isMoving) {
+        isMoving = false;
+        player.play(`idle_${facing}`);
+      }
+
+      // Y-Sorting real del jugador y actualización de etiqueta
+      player.z = Math.floor(player.pos.y);
+      nameBg.pos.x = player.pos.x;
+      nameBg.pos.y = player.pos.y - 54;
+      nameLabel.pos.x = player.pos.x;
+      nameLabel.pos.y = player.pos.y - 54;
+
+      // Mascota siguiendo ~1 tile detrás (estilo Pikachu en Pokémon Amarillo)
+      if (pet && trail.length > 0) {
+        const target = trail[0];
+        const distToPlayer = Math.hypot(player.pos.x - pet.pos.x, player.pos.y - pet.pos.y);
+        if (distToPlayer > 30) {
+          const lerpFactor = Math.min(1, dt * 8.5);
+          pet.pos.x += (target.x - pet.pos.x) * lerpFactor;
+          pet.pos.y += (target.y - pet.pos.y) * lerpFactor;
+        }
+        pet.z = Math.floor(pet.pos.y);
+      }
+
+      // Detección de punto interactivo cercano
+      let closest = null;
+      let closestDist = Infinity;
+      for (let i = 0; i < LANDMARKS.length; i++) {
+        const lm = LANDMARKS[i];
+        const d = Math.hypot(
+          player.pos.x - lm.interactPoint.x,
+          player.pos.y - lm.interactPoint.y
+        );
+        if (d <= lm.interactRadius && d < closestDist) {
+          closest = lm;
+          closestDist = d;
+        }
+      }
+
+      if ((closest?.id ?? null) !== (nearbyLandmark?.id ?? null)) {
+        nearbyLandmark = closest;
+        bridge.onNearbyChange(closest ? { id: closest.id, title: closest.title, label: closest.promptLabel } : null);
+      }
+
+      if (nearbyLandmark && !dialogOpen) {
+        const bob = Math.sin(k.time() * 4.5) * 3;
+        const px = nearbyLandmark.interactPoint.x;
+        const py = nearbyLandmark.y - 82 + bob;
+        const textVal = `[E]/[A] ${nearbyLandmark.promptLabel}`;
+        promptBg.width = Math.max(110, textVal.length * 6.5 + 16);
+        promptBg.pos.x = px;
+        promptBg.pos.y = py;
+        promptBg.opacity = 0.9;
+        promptText.text = textVal;
+        promptText.pos.x = px;
+        promptText.pos.y = py;
+        promptText.opacity = 1;
+      } else {
+        promptBg.opacity = 0;
+        promptText.opacity = 0;
+      }
+
+      // Cámara suave con lerp acotada a bordes del mapa
+      const desired = computeClampedCam(player.pos.x, player.pos.y - 16);
+      const camLerp = Math.min(1, dt * 7);
+      camCurrent = k.vec2(
+        camCurrent.x + (desired.x - camCurrent.x) * camLerp,
+        camCurrent.y + (desired.y - camCurrent.y) * camLerp
+      );
+      k.camPos(camCurrent);
+    });
+  });
+};

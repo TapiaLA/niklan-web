@@ -1,0 +1,1250 @@
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import { Link } from 'react-router-dom';
+import { useAuth } from '../context/authContext';
+import { usePageMeta } from '../hooks/usePageMeta';
+import {
+  finalizarJuego,
+  getJuegoEstado,
+  getMeowlCatalogos,
+  getMeowlPerfil,
+  iniciarJuego,
+  MeowlApiError,
+} from '../services/meowlApi';
+import { createMeowl2DGame } from '../game/meowl2d/createGame';
+
+const intFmt = new Intl.NumberFormat('es-MX');
+const fmtNum = (val) => {
+  if (val === null || val === undefined || val === '') return '0';
+  const n = Number(val);
+  return Number.isFinite(n) ? intFmt.format(n) : String(val);
+};
+
+const TOUCH_LOCK_STYLE = {
+  touchAction: 'none',
+  userSelect: 'none',
+  WebkitUserSelect: 'none',
+  WebkitTouchCallout: 'none',
+};
+
+const extractPlayerSummary = (perfilRaw, user) => {
+  const fallbackAlias =
+    user?.user_metadata?.full_name ||
+    user?.user_metadata?.name ||
+    user?.email?.split('@')[0] ||
+    'Visitante';
+
+  if (!perfilRaw || typeof perfilRaw !== 'object') {
+    return {
+      vinculado: false,
+      alias: 'Visitante',
+      nivel: 1,
+      rango: '',
+      esPresidente: false,
+      coins: null,
+      mascota: null,
+    };
+  }
+
+  const vinculado = Boolean(perfilRaw.vinculado);
+  const tienePerfil =
+    perfilRaw.tiene_perfil !== undefined ? Boolean(perfilRaw.tiene_perfil) : vinculado;
+
+  if (!vinculado || !tienePerfil) {
+    return {
+      vinculado: false,
+      alias: fallbackAlias,
+      nivel: 1,
+      rango: '',
+      esPresidente: false,
+      coins: null,
+      mascota: null,
+    };
+  }
+
+  const root =
+    perfilRaw.perfil && typeof perfilRaw.perfil === 'object' && !Array.isArray(perfilRaw.perfil)
+      ? { ...perfilRaw, ...perfilRaw.perfil }
+      : perfilRaw;
+
+  const identidad = root.identidad || {};
+  const finanzas = root.finanzas || root.economia || {};
+  const nacion = root.nacion || {};
+  const rawMascota = root.mascota;
+  const hasMascota = Boolean(
+    rawMascota &&
+      typeof rawMascota === 'object' &&
+      rawMascota.tiene !== false &&
+      rawMascota.activa !== false &&
+      (rawMascota.nombre || rawMascota.tipo || rawMascota.especie)
+  );
+
+  const efectivo = Number(finanzas.efectivo ?? finanzas.en_mano ?? finanzas.monedas ?? 0) || 0;
+  const banco = Number(finanzas.banco ?? finanzas.boveda ?? 0) || 0;
+  const coins = Number.isFinite(Number(finanzas.patrimonio_neto))
+    ? Number(finanzas.patrimonio_neto)
+    : Number.isFinite(Number(finanzas.total_coins))
+      ? Number(finanzas.total_coins)
+      : efectivo + banco;
+
+  return {
+    vinculado: true,
+    alias: String(identidad.alias ?? identidad.nombre ?? root.alias ?? fallbackAlias).trim(),
+    nivel: Number(identidad.nivel ?? root.nivel ?? 1) || 1,
+    rango: String(identidad.rango ?? root.rango ?? '').trim(),
+    esPresidente: Boolean(nacion.es_presidente ?? root.es_presidente),
+    coins,
+    mascota: hasMascota ? rawMascota : null,
+  };
+};
+
+const normalizeJuegoEstado = (raw) => {
+  if (!raw || typeof raw !== 'object') return null;
+  const root = raw.estado && typeof raw.estado === 'object' ? { ...raw, ...raw.estado } : raw;
+
+  const rankingRaw = Array.isArray(root.ranking)
+    ? root.ranking
+    : Array.isArray(root.top_10)
+      ? root.top_10
+      : Array.isArray(root.leaderboard)
+        ? root.leaderboard
+        : [];
+
+  return {
+    topeDiario: Number(root.tope_diario_coins ?? root.tope_diario ?? 0) || 0,
+    ganadoHoy: Number(root.ganado_hoy ?? 0) || 0,
+    restanteHoy:
+      root.restante_hoy !== undefined && root.restante_hoy !== null
+        ? Number(root.restante_hoy) || 0
+        : Math.max(
+            0,
+            (Number(root.tope_diario_coins ?? 0) || 0) - (Number(root.ganado_hoy ?? 0) || 0)
+          ),
+    mejorPuntaje: Number(root.mejor_puntaje ?? root.record_personal ?? 0) || 0,
+    ranking: rankingRaw.slice(0, 10),
+  };
+};
+
+const DpadButton = ({ dir, icon, label, onPress, onRelease, className = '' }) => (
+  <button
+    type="button"
+    aria-label={label}
+    style={TOUCH_LOCK_STYLE}
+    onPointerDown={(e) => {
+      e.preventDefault();
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+      onPress(dir);
+    }}
+    onPointerUp={(e) => {
+      e.preventDefault();
+      onRelease(dir);
+    }}
+    onPointerCancel={() => onRelease(dir)}
+    onLostPointerCapture={() => onRelease(dir)}
+    onContextMenu={(e) => e.preventDefault()}
+    className={`w-12 h-12 rounded-xl bg-portal-surface/75 backdrop-blur-sm border border-portal-border active:bg-portal-accent/25 active:border-portal-accent text-portal-text flex items-center justify-center shadow-lg ${className}`}
+  >
+    <span className="material-symbols-outlined text-[24px] pointer-events-none" aria-hidden="true">
+      {icon}
+    </span>
+  </button>
+);
+
+const Meowl2D = () => {
+  usePageMeta({
+    title: 'Meowl 2D (Alpha 0.1) — Plaza de Salvatierra & Cacería Arcade | Niklan',
+    description:
+      'Explora la Plaza de Salvatierra en pixel-art 2D con tu personaje y mascota de Meowl RPG y compite en el modo Cacería Arcade.',
+    canonicalPath: '/juegos/meowl-2d',
+  });
+
+  const { session, user, loading: authLoading } = useAuth();
+  const accessToken = user && session?.access_token ? session.access_token : null;
+
+  // Datos vivos del servidor
+  const [worldData, setWorldData] = useState({
+    loaded: false,
+    perfilRaw: null,
+    catalogosRaw: null,
+    juegoEstadoRaw: null,
+  });
+  const [coinsOverride, setCoinsOverride] = useState(null);
+
+  // Estado del motor KAPLAY y UI
+  const canvasHostRef = useRef(null);
+  const gameRef = useRef(null);
+  const activeRunRef = useRef({ runId: null, isPractice: true });
+
+  const [gameReady, setGameReady] = useState(false);
+  const [sceneMode, setSceneMode] = useState('plaza'); // 'plaza' | 'arcade'
+  const [nearbyLandmark, setNearbyLandmark] = useState(null);
+  const [activeDialog, setActiveDialog] = useState(null); // 'kiosco' | 'palacio' | 'mercado_negro' | 'portal_arcade' | 'controls' | null
+  const [isPracticeRun, setIsPracticeRun] = useState(false);
+
+  const [arcadeHud, setArcadeHud] = useState({
+    lives: 3,
+    score: 0,
+    coins: 0,
+    elapsedSec: 0,
+    wave: 1,
+    canRetire: false,
+  });
+
+  // Inicio y cierre de partidas anti-cheat
+  const [startingArcade, setStartingArcade] = useState(false);
+  const [startError, setStartError] = useState('');
+  const [arcadeResult, setArcadeResult] = useState(null);
+  // arcadeResult: { submitting, summary, response, error, isPractice }
+
+  const playerSummary = useMemo(
+    () => extractPlayerSummary(worldData.perfilRaw, user),
+    [worldData.perfilRaw, user]
+  );
+
+  const juegoEstado = useMemo(
+    () => normalizeJuegoEstado(worldData.juegoEstadoRaw),
+    [worldData.juegoEstadoRaw]
+  );
+
+  const displayCoins =
+    coinsOverride !== null ? coinsOverride : playerSummary.coins;
+
+  const refreshJuegoEstado = useCallback(async () => {
+    try {
+      const next = await getJuegoEstado(accessToken, 'alpha_arcade');
+      setWorldData((prev) => ({ ...prev, juegoEstadoRaw: next }));
+    } catch {
+      // Silencioso si está en pausa nocturna o sin acceso
+    }
+  }, [accessToken]);
+
+  // 1. Carga inicial silenciosa de perfil, catálogos y estado del minijuego
+  useEffect(() => {
+    if (authLoading) return;
+    let cancelled = false;
+
+    const loadAll = async () => {
+      const [perfilRes, catalogosRes, estadoRes] = await Promise.allSettled([
+        accessToken ? getMeowlPerfil(accessToken) : Promise.resolve(null),
+        getMeowlCatalogos(),
+        getJuegoEstado(accessToken, 'alpha_arcade'),
+      ]);
+
+      if (cancelled) return;
+
+      setWorldData({
+        loaded: true,
+        perfilRaw: perfilRes.status === 'fulfilled' ? perfilRes.value : null,
+        catalogosRaw: catalogosRes.status === 'fulfilled' ? catalogosRes.value : null,
+        juegoEstadoRaw: estadoRes.status === 'fulfilled' ? estadoRes.value : null,
+      });
+    };
+
+    loadAll();
+    return () => {
+      cancelled = true;
+    };
+  }, [authLoading, accessToken]);
+
+  // Finalizar partida y validar contra el backend anti-cheat
+  const handleArcadeEnd = useCallback(
+    async (summary) => {
+      const runInfo = activeRunRef.current;
+
+      if (runInfo.isPractice || !runInfo.runId || !accessToken) {
+        setArcadeResult({
+          submitting: false,
+          summary,
+          response: null,
+          error: '',
+          isPractice: true,
+        });
+        return;
+      }
+
+      setArcadeResult({
+        submitting: true,
+        summary,
+        response: null,
+        error: '',
+        isPractice: false,
+      });
+
+      try {
+        const res = await finalizarJuego(accessToken, {
+          run_id: runInfo.runId,
+          puntaje: summary.puntaje,
+          monedas: summary.monedas,
+          duracion_cliente_seg: summary.duracion_cliente_seg,
+          checkpoints: summary.checkpoints,
+        });
+
+        activeRunRef.current = { runId: null, isPractice: false };
+
+        if (res?.saldo_actual !== undefined && res?.saldo_actual !== null) {
+          setCoinsOverride(Number(res.saldo_actual));
+        }
+
+        setArcadeResult({
+          submitting: false,
+          summary,
+          response: res,
+          error: '',
+          isPractice: false,
+        });
+
+        refreshJuegoEstado();
+      } catch (err) {
+        activeRunRef.current = { runId: null, isPractice: false };
+        const msg =
+          err instanceof MeowlApiError
+            ? err.message
+            : 'No se pudo validar la partida con el servidor.';
+
+        setArcadeResult({
+          submitting: false,
+          summary,
+          response: null,
+          error: msg,
+          isPractice: false,
+        });
+      }
+    },
+    [accessToken, refreshJuegoEstado]
+  );
+
+  const handleArcadeEndRef = useRef(handleArcadeEnd);
+  useEffect(() => {
+    handleArcadeEndRef.current = handleArcadeEnd;
+  }, [handleArcadeEnd]);
+
+  // 2. Montaje y limpieza estricta de KAPLAY (StrictMode safe)
+  const petKey = playerSummary.mascota
+    ? `${playerSummary.mascota.tipo || ''}:${playerSummary.mascota.nombre || ''}`
+    : '';
+  const profileMountKey = `${worldData.loaded ? '1' : '0'}|${playerSummary.vinculado ? '1' : '0'}|${playerSummary.alias}|${playerSummary.nivel}|${playerSummary.rango}|${playerSummary.esPresidente ? '1' : '0'}|${petKey}`;
+
+  useEffect(() => {
+    if (!worldData.loaded || !canvasHostRef.current) return;
+
+    const controller = createMeowl2DGame({
+      containerEl: canvasHostRef.current,
+      profile: playerSummary,
+      onReady: () => setGameReady(true),
+      onInteract: (landmarkId) => {
+        setStartError('');
+        setActiveDialog(landmarkId);
+      },
+      onNearbyChange: (info) => setNearbyLandmark(info),
+      onArcadeHud: (hud) => setArcadeHud(hud),
+      onArcadeEnd: (summary) => handleArcadeEndRef.current(summary),
+    });
+
+    gameRef.current = controller;
+
+    return () => {
+      gameRef.current = null;
+      if (controller) controller.destroy();
+    };
+    // profileMountKey captura exactamente los campos visuales que definen sprites/etiquetas
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [profileMountKey]);
+
+  // Sincronizar bloqueo de movimiento cuando haya diálogo o modal de resultados abierto
+  const isModalOpen = Boolean(activeDialog || arcadeResult);
+  useEffect(() => {
+    gameRef.current?.setDialogOpen(isModalOpen);
+  }, [isModalOpen]);
+
+  // Cerrar diálogos con tecla Escape
+  useEffect(() => {
+    if (!activeDialog) return;
+    const onKeyDown = (event) => {
+      if (event.key === 'Escape') {
+        setActiveDialog(null);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeDialog]);
+
+  // Iniciar Cacería Arcade (con backend si vinculado, o Modo Práctica si invitado)
+  const handleStartArcade = async () => {
+    if (startingArcade) return;
+    setStartError('');
+
+    const canEarn = Boolean(accessToken && playerSummary.vinculado);
+
+    if (!canEarn) {
+      activeRunRef.current = { runId: null, isPractice: true };
+      setIsPracticeRun(true);
+      setArcadeResult(null);
+      setActiveDialog(null);
+      setSceneMode('arcade');
+      gameRef.current?.goToArcade();
+      return;
+    }
+
+    setStartingArcade(true);
+    try {
+      const res = await iniciarJuego(accessToken, 'alpha_arcade');
+      const runId = res?.run_id ?? res?.id ?? null;
+
+      if (!runId) {
+        throw new Error('El servidor no devolvió un identificador de partida válido.');
+      }
+
+      activeRunRef.current = { runId, isPractice: false };
+      setIsPracticeRun(false);
+      setArcadeResult(null);
+      setActiveDialog(null);
+      setSceneMode('arcade');
+      gameRef.current?.goToArcade();
+    } catch (err) {
+      const msg =
+        err instanceof MeowlApiError
+          ? err.message
+          : err?.message || 'No se pudo iniciar la partida en el servidor.';
+      setStartError(msg);
+    } finally {
+      setStartingArcade(false);
+    }
+  };
+
+  const handleBackToPlaza = () => {
+    activeRunRef.current = { runId: null, isPractice: true };
+    setArcadeResult(null);
+    setActiveDialog(null);
+    setSceneMode('plaza');
+    setIsPracticeRun(false);
+    gameRef.current?.goToPlaza();
+  };
+
+  const handleDpadPress = useCallback((dir) => {
+    gameRef.current?.setVirtualDir(dir, true);
+  }, []);
+
+  const handleDpadRelease = useCallback((dir) => {
+    gameRef.current?.setVirtualDir(dir, false);
+  }, []);
+
+  const handleTouchAction = useCallback(() => {
+    gameRef.current?.triggerAction();
+  }, []);
+
+  // Datos extraídos para diálogos de Palacio y Mercado Negro
+  const capitalInfo = worldData.catalogosRaw?.naciones?.capital ?? null;
+  const soberanasCount = Array.isArray(worldData.catalogosRaw?.naciones?.soberanas)
+    ? worldData.catalogosRaw.naciones.soberanas.length
+    : 0;
+  const mercadoNegro =
+    worldData.catalogosRaw?.tiendas?.mercado_negro ??
+    worldData.catalogosRaw?.mercado_negro ??
+    null;
+  const mercadoNegroItems = Array.isArray(mercadoNegro?.items) ? mercadoNegro.items : [];
+
+  return (
+    <div className="w-full max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-4 lg:py-6 overflow-x-hidden">
+      <div className="flex flex-col gap-3 h-auto min-w-0">
+        {/* Encabezado compacto */}
+        <header className="flex flex-wrap items-center justify-between gap-2 min-w-0">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <h1 className="font-display text-lg sm:text-2xl font-bold text-portal-text truncate">
+              Meowl 2D
+            </h1>
+            <span className="font-portal-mono text-[10px] uppercase px-2 py-0.5 rounded-full bg-portal-inner border border-portal-accent/40 text-portal-accent shrink-0">
+              Alpha 0.1
+            </span>
+            <span className="hidden sm:inline font-portal-mono text-[11px] text-portal-muted truncate">
+              {sceneMode === 'plaza' ? 'Plaza de Salvatierra' : 'Arena · Cacería Arcade'}
+            </span>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setActiveDialog((prev) => (prev === 'controls' ? null : 'controls'))}
+              className="min-h-[34px] px-2.5 py-1.5 rounded-lg bg-portal-surface border border-portal-border hover:border-portal-accent text-portal-muted hover:text-portal-accent text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
+            >
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                gamepad
+              </span>
+              <span className="hidden sm:inline">Controles</span>
+            </button>
+
+            <Link
+              to="/juegos/meowl"
+              className="min-h-[34px] px-2.5 py-1.5 rounded-lg bg-portal-surface border border-portal-border hover:border-portal-danger/60 text-portal-muted hover:text-portal-text text-xs font-medium inline-flex items-center gap-1 transition-colors"
+            >
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                logout
+              </span>
+              <span>Salir</span>
+            </Link>
+          </div>
+        </header>
+
+        {/* Contenedor principal del lienzo 2D (Safari iOS 15 safe: sin dvh) */}
+        <section
+          aria-label="Viewport del juego Meowl 2D"
+          className="relative w-full h-[68vh] sm:h-[72vh] min-h-[430px] max-h-[680px] rounded-2xl overflow-hidden bg-portal-bg border border-portal-border shadow-2xl"
+        >
+          {/* Canvas host administrado por createMeowl2DGame */}
+          <div
+            ref={canvasHostRef}
+            className="w-full h-full"
+            style={TOUCH_LOCK_STYLE}
+          />
+
+          {/* Overlay de carga inicial */}
+          {(!worldData.loaded || !gameReady) && (
+            <div className="absolute inset-0 z-20 bg-portal-bg flex flex-col items-center justify-center gap-3 p-4 text-center">
+              <div className="w-9 h-9 rounded-full border-2 border-portal-border border-t-portal-accent animate-spin" />
+              <p className="font-portal-mono text-xs text-portal-muted">
+                Generando Salvatierra Pixel-Art...
+              </p>
+            </div>
+          )}
+
+          {/* =================================================================
+              HUD MINIMALISTA SUPERIOR EN REACT
+             ================================================================= */}
+          <div className="absolute top-2.5 inset-x-2.5 z-10 pointer-events-none flex flex-wrap items-start justify-between gap-2">
+            {/* Identidad + saldo + restante diario */}
+            <div className="pointer-events-auto flex flex-wrap items-center gap-1.5 max-w-full">
+              <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl bg-portal-bg/85 backdrop-blur-md border border-portal-border text-xs">
+                <span className="material-symbols-outlined text-[15px] text-portal-accent" aria-hidden="true">
+                  person
+                </span>
+                <span className="font-display font-bold text-portal-text truncate max-w-[110px] sm:max-w-[160px]">
+                  {playerSummary.alias}
+                </span>
+                {playerSummary.vinculado ? (
+                  <span className="font-portal-mono text-[10px] px-1.5 py-0.5 rounded bg-portal-inner border border-portal-inner-border text-portal-accent">
+                    G{playerSummary.nivel}
+                  </span>
+                ) : (
+                  <span className="font-portal-mono text-[10px] px-1.5 py-0.5 rounded bg-amber-500/15 border border-amber-500/35 text-amber-300">
+                    Práctica
+                  </span>
+                )}
+              </div>
+
+              {displayCoins !== null && (
+                <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-portal-bg/85 backdrop-blur-md border border-portal-border font-portal-mono text-[11px] text-portal-text tabular-nums">
+                  <span className="material-symbols-outlined text-[14px] text-amber-300" aria-hidden="true">
+                    monetization_on
+                  </span>
+                  <span>{fmtNum(displayCoins)}</span>
+                </div>
+              )}
+
+              {juegoEstado && sceneMode === 'plaza' && (
+                <div className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-portal-bg/85 backdrop-blur-md border border-portal-border font-portal-mono text-[11px] text-portal-muted tabular-nums">
+                  <span>Arcade hoy:</span>
+                  <strong className="text-portal-success">
+                    {fmtNum(juegoEstado.restanteHoy)}
+                  </strong>
+                  <span>/ {fmtNum(juegoEstado.topeDiario)}</span>
+                </div>
+              )}
+            </div>
+
+            {/* HUD en vivo durante el Modo Arcade */}
+            {sceneMode === 'arcade' && (
+              <div className="pointer-events-auto flex flex-wrap items-center gap-1.5">
+                {isPracticeRun && (
+                  <span className="font-portal-mono text-[10px] uppercase px-2 py-1 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 backdrop-blur-md">
+                    Modo Práctica · Sin coins
+                  </span>
+                )}
+
+                <div className="inline-flex items-center gap-2.5 px-3 py-1 rounded-xl bg-portal-bg/90 backdrop-blur-md border border-portal-accent/40 font-portal-mono text-[11px] tabular-nums">
+                  <span className="inline-flex items-center gap-0.5" aria-label={`Vidas: ${arcadeHud.lives}`}>
+                    {[0, 1, 2].map((i) => (
+                      <span
+                        key={i}
+                        className={`material-symbols-outlined text-[15px] ${
+                          i < arcadeHud.lives ? 'text-portal-danger material-symbol-filled' : 'text-portal-border'
+                        }`}
+                        aria-hidden="true"
+                      >
+                        favorite
+                      </span>
+                    ))}
+                  </span>
+                  <span className="text-portal-accent font-bold">
+                    {fmtNum(arcadeHud.score)} pts
+                  </span>
+                  <span className="text-amber-300 font-bold">
+                    +{fmtNum(arcadeHud.coins)}c
+                  </span>
+                  <span className="text-portal-muted hidden sm:inline">
+                    {arcadeHud.elapsedSec}s · O{arcadeHud.wave}
+                  </span>
+                </div>
+
+                {!arcadeResult && (
+                  <button
+                    type="button"
+                    disabled={!arcadeHud.canRetire}
+                    onClick={() => gameRef.current?.retireArcade()}
+                    title={
+                      arcadeHud.canRetire
+                        ? 'Finalizar partida ahora y cobrar recompensa'
+                        : 'Espera al menos 5 segundos para retirarte'
+                    }
+                    className={`min-h-[32px] px-2.5 py-1 rounded-xl border font-portal-mono text-[11px] font-bold transition-colors ${
+                      arcadeHud.canRetire
+                        ? 'bg-portal-success-bg border-portal-success-border text-portal-success hover:bg-portal-success hover:text-portal-on-accent'
+                        : 'bg-portal-bg/80 border-portal-border text-portal-muted opacity-60 cursor-not-allowed'
+                    }`}
+                  >
+                    {isPracticeRun ? 'Terminar' : 'Retirarse y cobrar'}
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+
+          {/* =================================================================
+              CONTROLES TÁCTILES (Móvil / Responsive < lg)
+             ================================================================= */}
+          {!isModalOpen && gameReady && (
+            <div className="lg:hidden absolute bottom-3 inset-x-3 z-10 pointer-events-none flex items-end justify-between">
+              {/* D-pad direccional semitransparente abajo a la izquierda */}
+              <div
+                className="pointer-events-auto grid grid-cols-3 gap-1.5"
+                style={TOUCH_LOCK_STYLE}
+              >
+                <div />
+                <DpadButton
+                  dir="up"
+                  icon="keyboard_arrow_up"
+                  label="Mover arriba"
+                  onPress={handleDpadPress}
+                  onRelease={handleDpadRelease}
+                />
+                <div />
+                <DpadButton
+                  dir="left"
+                  icon="keyboard_arrow_left"
+                  label="Mover izquierda"
+                  onPress={handleDpadPress}
+                  onRelease={handleDpadRelease}
+                />
+                <DpadButton
+                  dir="down"
+                  icon="keyboard_arrow_down"
+                  label="Mover abajo"
+                  onPress={handleDpadPress}
+                  onRelease={handleDpadRelease}
+                />
+                <DpadButton
+                  dir="right"
+                  icon="keyboard_arrow_right"
+                  label="Mover derecha"
+                  onPress={handleDpadPress}
+                  onRelease={handleDpadRelease}
+                />
+              </div>
+
+              {/* Botón de acción A abajo a la derecha (activo en la Plaza) */}
+              {sceneMode === 'plaza' && (
+                <div
+                  className="pointer-events-auto flex flex-col items-center gap-1"
+                  style={TOUCH_LOCK_STYLE}
+                >
+                  {nearbyLandmark && (
+                    <span className="font-portal-mono text-[10px] px-2 py-0.5 rounded-full bg-portal-bg/85 border border-portal-accent/50 text-portal-accent">
+                      {nearbyLandmark.label}
+                    </span>
+                  )}
+                  <button
+                    type="button"
+                    aria-label="Interactuar (A)"
+                    style={TOUCH_LOCK_STYLE}
+                    onPointerDown={(e) => {
+                      e.preventDefault();
+                      handleTouchAction();
+                    }}
+                    onContextMenu={(e) => e.preventDefault()}
+                    className={`w-16 h-16 rounded-full border-2 font-display text-xl font-bold flex items-center justify-center shadow-xl transition-colors ${
+                      nearbyLandmark
+                        ? 'bg-portal-accent/90 border-portal-accent text-portal-on-accent'
+                        : 'bg-portal-surface/75 backdrop-blur-sm border-portal-border text-portal-muted'
+                    }`}
+                  >
+                    A
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* =================================================================
+              DIÁLOGOS RPG DE LA PLAZA + CONTROLES
+             ================================================================= */}
+          {activeDialog && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              onClick={() => setActiveDialog(null)}
+              className="absolute inset-0 z-30 bg-portal-bg/75 backdrop-blur-md p-3 sm:p-5 flex items-end sm:items-center justify-center overflow-y-auto"
+            >
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="w-full max-w-lg max-h-[90%] overflow-y-auto bg-portal-surface border border-portal-border rounded-2xl p-4 sm:p-5 shadow-2xl flex flex-col gap-3.5"
+              >
+                {/* 1. Kiosco y Fuente */}
+                {activeDialog === 'kiosco' && (
+                  <>
+                    <header className="flex items-start justify-between gap-2 pb-2.5 border-b border-portal-border">
+                      <div>
+                        <span className="font-portal-mono text-[10px] uppercase text-portal-accent">
+                          Centro de Salvatierra
+                        </span>
+                        <h2 className="font-display text-lg font-bold text-portal-text">
+                          Kiosco y Fuente Colonial
+                        </h2>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveDialog(null)}
+                        aria-label="Cerrar diálogo"
+                        className="w-8 h-8 rounded-lg bg-portal-inner border border-portal-inner-border text-portal-muted hover:text-portal-text flex items-center justify-center shrink-0"
+                      >
+                        <span className="material-symbols-outlined text-[18px]">close</span>
+                      </button>
+                    </header>
+
+                    <p className="text-xs sm:text-sm text-portal-muted leading-relaxed">
+                      Bienvenido a la <strong className="text-portal-text">Plaza de Salvatierra</strong>,
+                      corazón nocturno de Meowl 2D. Desde aquí puedes caminar al Norte hacia el{' '}
+                      <strong className="text-portal-text">Palacio de Gobierno</strong>, al Oeste al{' '}
+                      <strong className="text-portal-text">Callejón del Mercado Negro</strong> o al Este
+                      hacia el <strong className="text-portal-accent">Portal de Cacería Arcade</strong>.
+                    </p>
+
+                    <div className="bg-portal-inner border border-portal-inner-border rounded-xl p-3 flex items-center justify-between gap-2 text-xs">
+                      <span className="text-portal-muted">Hub social multijugador</span>
+                      <span className="font-portal-mono text-[10px] uppercase px-2 py-0.5 rounded-full bg-portal-surface border border-portal-border text-portal-accent">
+                        Preparado Alpha 0.2
+                      </span>
+                    </div>
+                  </>
+                )}
+
+                {/* 2. Palacio de Gobierno (datos reales de catalogos.naciones) */}
+                {activeDialog === 'palacio' && (
+                  <>
+                    <header className="flex items-start justify-between gap-2 pb-2.5 border-b border-portal-border">
+                      <div>
+                        <span className="font-portal-mono text-[10px] uppercase text-amber-300">
+                          Norte · Sede de Gobierno
+                        </span>
+                        <h2 className="font-display text-lg font-bold text-portal-text">
+                          Palacio de Gobierno
+                        </h2>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveDialog(null)}
+                        aria-label="Cerrar diálogo"
+                        className="w-8 h-8 rounded-lg bg-portal-inner border border-portal-inner-border text-portal-muted hover:text-portal-text flex items-center justify-center shrink-0"
+                      >
+                        <span className="material-symbols-outlined text-[18px]">close</span>
+                      </button>
+                    </header>
+
+                    {capitalInfo ? (
+                      <div className="flex flex-col gap-3">
+                        <dl className="grid grid-cols-2 gap-2.5 text-xs">
+                          <div className="bg-portal-inner border border-portal-inner-border rounded-xl p-3">
+                            <dt className="font-portal-mono text-[10px] uppercase text-portal-muted">
+                              Capital
+                            </dt>
+                            <dd className="font-display font-bold text-portal-text mt-0.5">
+                              {capitalInfo.nombre || 'Salvatierra'}
+                            </dd>
+                          </div>
+                          <div className="bg-portal-inner border border-portal-inner-border rounded-xl p-3">
+                            <dt className="font-portal-mono text-[10px] uppercase text-portal-muted">
+                              Presidente actual
+                            </dt>
+                            <dd className="font-display font-bold text-amber-300 mt-0.5 truncate">
+                              {capitalInfo.presidente || 'Sin presidente'}
+                            </dd>
+                          </div>
+                          <div className="bg-portal-inner border border-portal-inner-border rounded-xl p-3">
+                            <dt className="font-portal-mono text-[10px] uppercase text-portal-muted">
+                              Gobierno
+                            </dt>
+                            <dd className="text-portal-text font-medium mt-0.5">
+                              {capitalInfo.tipo_gobierno || 'República'}
+                            </dd>
+                          </div>
+                          <div className="bg-portal-inner border border-portal-inner-border rounded-xl p-3">
+                            <dt className="font-portal-mono text-[10px] uppercase text-portal-muted">
+                              Fondos públicos
+                            </dt>
+                            <dd className="font-portal-mono font-bold text-portal-accent tabular-nums mt-0.5">
+                              {fmtNum(capitalInfo.fondos_publicos ?? capitalInfo.arca_publica ?? 0)} coins
+                            </dd>
+                          </div>
+                          <div className="bg-portal-inner border border-portal-inner-border rounded-xl p-3">
+                            <dt className="font-portal-mono text-[10px] uppercase text-portal-muted">
+                              Ciudadanos
+                            </dt>
+                            <dd className="font-portal-mono font-bold text-portal-text tabular-nums mt-0.5">
+                              {fmtNum(capitalInfo.ciudadanos ?? 0)}
+                            </dd>
+                          </div>
+                          <div className="bg-portal-inner border border-portal-inner-border rounded-xl p-3">
+                            <dt className="font-portal-mono text-[10px] uppercase text-portal-muted">
+                              Naciones soberanas
+                            </dt>
+                            <dd className="font-portal-mono font-bold text-portal-text tabular-nums mt-0.5">
+                              {fmtNum(soberanasCount)}
+                            </dd>
+                          </div>
+                        </dl>
+
+                        {capitalInfo.lema && (
+                          <p className="text-xs italic text-portal-muted bg-portal-inner border border-portal-inner-border rounded-xl px-3 py-2">
+                            &ldquo;{capitalInfo.lema}&rdquo;
+                          </p>
+                        )}
+                      </div>
+                    ) : (
+                      <p className="text-xs sm:text-sm text-portal-muted">
+                        El registro diplomático está en pausa nocturna por el momento.
+                      </p>
+                    )}
+
+                    <div className="flex items-center justify-end gap-2 pt-1">
+                      <Link
+                        to="/catalogos"
+                        className="min-h-[38px] px-3.5 py-2 rounded-xl bg-portal-inner border border-portal-accent/40 text-portal-accent text-xs font-medium inline-flex items-center gap-1.5 hover:border-portal-accent"
+                      >
+                        <span>Ver Naciones en Catálogos</span>
+                        <span className="material-symbols-outlined text-[15px]">arrow_forward</span>
+                      </Link>
+                    </div>
+                  </>
+                )}
+
+                {/* 3. Callejón del Mercado Negro (datos reales de catalogos.tiendas) */}
+                {activeDialog === 'mercado_negro' && (
+                  <>
+                    <header className="flex items-start justify-between gap-2 pb-2.5 border-b border-portal-border">
+                      <div>
+                        <span className="font-portal-mono text-[10px] uppercase text-portal-accent">
+                          Oeste · Comercio Clandestino
+                        </span>
+                        <h2 className="font-display text-lg font-bold text-portal-text">
+                          Callejón del Mercado Negro
+                        </h2>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveDialog(null)}
+                        aria-label="Cerrar diálogo"
+                        className="w-8 h-8 rounded-lg bg-portal-inner border border-portal-inner-border text-portal-muted hover:text-portal-text flex items-center justify-center shrink-0"
+                      >
+                        <span className="material-symbols-outlined text-[18px]">close</span>
+                      </button>
+                    </header>
+
+                    {mercadoNegroItems.length > 0 ? (
+                      <div className="flex flex-col gap-2.5">
+                        <div className="flex flex-wrap items-center gap-2 text-[11px] font-portal-mono">
+                          <span className="px-2 py-0.5 rounded-full bg-portal-inner border border-portal-inner-border text-portal-muted">
+                            {fmtNum(mercadoNegroItems.length)} artículos activos
+                          </span>
+                          {Boolean(mercadoNegro?.caos_activo) && (
+                            <span className="px-2 py-0.5 rounded-full bg-portal-danger/15 border border-portal-danger/40 text-portal-danger uppercase">
+                              Caos activo
+                            </span>
+                          )}
+                        </div>
+
+                        <ul className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {mercadoNegroItems.slice(0, 6).map((item, idx) => (
+                            <li
+                              key={item.id ?? `${item.nombre}-${idx}`}
+                              className="bg-portal-inner border border-portal-inner-border rounded-xl px-3 py-2 flex items-center justify-between gap-2 text-xs"
+                            >
+                              <span className="text-portal-text truncate">
+                                {item.id !== undefined ? `#${item.id} ` : ''}
+                                {item.nombre || 'Artículo'}
+                              </span>
+                              <span className="font-portal-mono font-bold text-portal-accent shrink-0 tabular-nums">
+                                {fmtNum(item.precio_actual ?? item.precio ?? 0)}
+                              </span>
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    ) : (
+                      <p className="text-xs sm:text-sm text-portal-muted">
+                        El callejón está tranquilo ahora mismo o el servidor se encuentra en pausa nocturna.
+                      </p>
+                    )}
+
+                    <div className="flex items-center justify-end gap-2 pt-1">
+                      <Link
+                        to="/catalogos"
+                        className="min-h-[38px] px-4 py-2 rounded-xl bg-portal-accent text-portal-on-accent font-display text-xs font-bold inline-flex items-center gap-1.5 hover:opacity-90"
+                      >
+                        <span>Abrir Catálogos completos</span>
+                        <span className="material-symbols-outlined text-[15px]">arrow_forward</span>
+                      </Link>
+                    </div>
+                  </>
+                )}
+
+                {/* 4. Portal de Cacería (Modo alpha_arcade + Ranking Top 10) */}
+                {activeDialog === 'portal_arcade' && (
+                  <>
+                    <header className="flex items-start justify-between gap-2 pb-2.5 border-b border-portal-border">
+                      <div>
+                        <span className="font-portal-mono text-[10px] uppercase text-portal-success">
+                          Este · Modo alpha_arcade
+                        </span>
+                        <h2 className="font-display text-lg font-bold text-portal-text">
+                          Portal de Cacería Arcade
+                        </h2>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setActiveDialog(null)}
+                        aria-label="Cerrar diálogo"
+                        className="w-8 h-8 rounded-lg bg-portal-inner border border-portal-inner-border text-portal-muted hover:text-portal-text flex items-center justify-center shrink-0"
+                      >
+                        <span className="material-symbols-outlined text-[18px]">close</span>
+                      </button>
+                    </header>
+
+                    <p className="text-xs text-portal-muted leading-relaxed">
+                      Recolecta Meowl Coins en la arena nocturna esquivando las patrullas sombrías.
+                      Tienes 3 vidas y puedes retirarte a partir de los 5 segundos para cobrar tus ganancias.
+                    </p>
+
+                    {!playerSummary.vinculado && (
+                      <div className="bg-amber-500/10 border border-amber-500/35 rounded-xl p-3 text-xs text-amber-200 flex flex-col gap-1.5">
+                        <strong className="font-display">Modo Práctica disponible</strong>
+                        <span>
+                          Inicia sesión y vincula tu WhatsApp en{' '}
+                          <Link to="/perfil" className="underline text-portal-accent">
+                            Mi Perfil
+                          </Link>{' '}
+                          para acreditar Meowl Coins reales y aparecer en el Ranking Top 10.
+                        </span>
+                      </div>
+                    )}
+
+                    {/* Métricas diarias del backend */}
+                    {juegoEstado && (
+                      <dl className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                        <div className="bg-portal-inner border border-portal-inner-border rounded-xl p-2.5">
+                          <dt className="font-portal-mono text-[10px] uppercase text-portal-muted">
+                            Tope diario
+                          </dt>
+                          <dd className="font-portal-mono font-bold text-portal-text tabular-nums mt-0.5">
+                            {fmtNum(juegoEstado.topeDiario)}
+                          </dd>
+                        </div>
+                        <div className="bg-portal-inner border border-portal-inner-border rounded-xl p-2.5">
+                          <dt className="font-portal-mono text-[10px] uppercase text-portal-muted">
+                            Ganado hoy
+                          </dt>
+                          <dd className="font-portal-mono font-bold text-portal-accent tabular-nums mt-0.5">
+                            {fmtNum(juegoEstado.ganadoHoy)}
+                          </dd>
+                        </div>
+                        <div className="bg-portal-inner border border-portal-inner-border rounded-xl p-2.5">
+                          <dt className="font-portal-mono text-[10px] uppercase text-portal-muted">
+                            Restante hoy
+                          </dt>
+                          <dd className="font-portal-mono font-bold text-portal-success tabular-nums mt-0.5">
+                            {fmtNum(juegoEstado.restanteHoy)}
+                          </dd>
+                        </div>
+                        <div className="bg-portal-inner border border-portal-inner-border rounded-xl p-2.5">
+                          <dt className="font-portal-mono text-[10px] uppercase text-portal-muted">
+                            Tu récord
+                          </dt>
+                          <dd className="font-portal-mono font-bold text-amber-300 tabular-nums mt-0.5">
+                            {fmtNum(juegoEstado.mejorPuntaje)} pts
+                          </dd>
+                        </div>
+                      </dl>
+                    )}
+
+                    {/* Ranking Top 10 */}
+                    <div className="flex flex-col gap-2">
+                      <span className="font-portal-mono text-[10px] uppercase tracking-wider text-portal-muted">
+                        Ranking Top 10 · Cacería Arcade
+                      </span>
+                      {juegoEstado && juegoEstado.ranking.length > 0 ? (
+                        <ol className="flex flex-col gap-1 max-h-40 overflow-y-auto pr-1">
+                          {juegoEstado.ranking.map((entry, idx) => (
+                            <li
+                              key={`${entry.alias ?? entry.nombre ?? idx}-${idx}`}
+                              className="bg-portal-inner border border-portal-inner-border rounded-lg px-3 py-1.5 flex items-center justify-between gap-2 text-xs"
+                            >
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span
+                                  className={`font-portal-mono text-[11px] font-bold w-6 shrink-0 ${
+                                    idx === 0
+                                      ? 'text-amber-300'
+                                      : idx === 1
+                                        ? 'text-portal-accent'
+                                        : idx === 2
+                                          ? 'text-portal-success'
+                                          : 'text-portal-muted'
+                                  }`}
+                                >
+                                  #{idx + 1}
+                                </span>
+                                <span className="text-portal-text truncate">
+                                  {entry.alias || entry.nombre || entry.jugador || 'Jugador'}
+                                </span>
+                              </div>
+                              <span className="font-portal-mono font-bold text-portal-accent tabular-nums shrink-0">
+                                {fmtNum(entry.mejor_puntaje ?? entry.puntaje ?? entry.score ?? 0)} pts
+                              </span>
+                            </li>
+                          ))}
+                        </ol>
+                      ) : (
+                        <p className="text-xs text-portal-muted bg-portal-inner border border-portal-inner-border rounded-xl px-3 py-2.5">
+                          Aún no hay puntuaciones registradas en el ranking. ¡Sé el primero!
+                        </p>
+                      )}
+                    </div>
+
+                    {startError && (
+                      <div
+                        role="alert"
+                        className="p-3 rounded-xl bg-portal-danger/10 border border-portal-danger/35 text-xs text-portal-danger"
+                      >
+                        {startError}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={() => setActiveDialog(null)}
+                        className="min-h-[40px] px-4 py-2 rounded-xl bg-portal-inner border border-portal-inner-border text-portal-muted hover:text-portal-text text-xs font-medium"
+                      >
+                        Cerrar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={startingArcade}
+                        onClick={handleStartArcade}
+                        className="min-h-[40px] px-5 py-2 rounded-xl bg-portal-accent text-portal-on-accent font-display text-xs font-bold inline-flex items-center gap-1.5 hover:opacity-90 disabled:opacity-60"
+                      >
+                        <span className="material-symbols-outlined text-[17px]" aria-hidden="true">
+                          play_arrow
+                        </span>
+                        <span>
+                          {startingArcade
+                            ? 'Iniciando...'
+                            : playerSummary.vinculado
+                              ? 'Iniciar Cacería'
+                              : 'Jugar en Modo Práctica'}
+                        </span>
+                      </button>
+                    </div>
+                  </>
+                )}
+
+                {/* 5. Ayuda de Controles */}
+                {activeDialog === 'controls' && (
+                  <>
+                    <header className="flex items-start justify-between gap-2 pb-2.5 border-b border-portal-border">
+                      <h2 className="font-display text-lg font-bold text-portal-text">
+                        Controles de Meowl 2D
+                      </h2>
+                      <button
+                        type="button"
+                        onClick={() => setActiveDialog(null)}
+                        aria-label="Cerrar controles"
+                        className="w-8 h-8 rounded-lg bg-portal-inner border border-portal-inner-border text-portal-muted hover:text-portal-text flex items-center justify-center shrink-0"
+                      >
+                        <span className="material-symbols-outlined text-[18px]">close</span>
+                      </button>
+                    </header>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                      <div className="bg-portal-inner border border-portal-inner-border rounded-xl p-3 flex flex-col gap-1.5">
+                        <span className="font-portal-mono text-[10px] uppercase text-portal-accent">
+                          Escritorio (Teclado)
+                        </span>
+                        <p className="text-portal-text">• <strong>WASD / Flechas:</strong> Moverse</p>
+                        <p className="text-portal-text">• <strong>E / Espacio:</strong> Interactuar</p>
+                        <p className="text-portal-text">• <strong>Escape:</strong> Cerrar diálogos</p>
+                      </div>
+                      <div className="bg-portal-inner border border-portal-inner-border rounded-xl p-3 flex flex-col gap-1.5">
+                        <span className="font-portal-mono text-[10px] uppercase text-portal-accent">
+                          Móvil (Táctil)
+                        </span>
+                        <p className="text-portal-text">• <strong>D-pad izquierdo:</strong> Caminar</p>
+                        <p className="text-portal-text">• <strong>Botón A derecho:</strong> Interactuar</p>
+                        <p className="text-portal-text">• <strong>Retirarse:</strong> Disponible tras 5s</p>
+                      </div>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* =================================================================
+              MODAL DE RESULTADO DE CACERÍA ARCADE
+             ================================================================= */}
+          {arcadeResult && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              className="absolute inset-0 z-40 bg-portal-bg/80 backdrop-blur-md p-3 sm:p-5 flex items-center justify-center overflow-y-auto"
+            >
+              <div className="w-full max-w-md bg-portal-surface border border-portal-border rounded-2xl p-5 shadow-2xl flex flex-col gap-4">
+                <header className="flex items-start justify-between gap-2 pb-2.5 border-b border-portal-border">
+                  <div>
+                    <span className="font-portal-mono text-[10px] uppercase text-portal-accent">
+                      {arcadeResult.isPractice ? 'Modo Práctica' : 'Cacería Finalizada'}
+                    </span>
+                    <h2 className="font-display text-xl font-bold text-portal-text">
+                      {arcadeResult.summary.reason === 'retired'
+                        ? 'Retiro exitoso'
+                        : 'Fin de la Cacería'}
+                    </h2>
+                  </div>
+
+                  {Boolean(arcadeResult.response?.nuevo_record) && (
+                    <span className="font-portal-mono text-[10px] uppercase px-2.5 py-1 rounded-full bg-amber-500/15 border border-amber-400/50 text-amber-300 shrink-0">
+                      ¡Nuevo Récord!
+                    </span>
+                  )}
+                </header>
+
+                {arcadeResult.submitting ? (
+                  <div className="py-6 flex flex-col items-center gap-3 text-center">
+                    <div className="w-8 h-8 rounded-full border-2 border-portal-border border-t-portal-accent animate-spin" />
+                    <p className="font-portal-mono text-xs text-portal-muted">
+                      Validando partida en el servidor...
+                    </p>
+                  </div>
+                ) : (
+                  <>
+                    <dl className="grid grid-cols-2 gap-2.5 text-xs">
+                      <div className="bg-portal-inner border border-portal-inner-border rounded-xl p-3">
+                        <dt className="font-portal-mono text-[10px] uppercase text-portal-muted">
+                          Puntaje
+                        </dt>
+                        <dd className="font-display text-lg font-bold text-portal-accent tabular-nums mt-0.5">
+                          {fmtNum(arcadeResult.summary.puntaje)} pts
+                        </dd>
+                      </div>
+
+                      <div className="bg-portal-inner border border-portal-inner-border rounded-xl p-3">
+                        <dt className="font-portal-mono text-[10px] uppercase text-portal-muted">
+                          {arcadeResult.isPractice ? 'Coins (práctica)' : 'Recompensa otorgada'}
+                        </dt>
+                        <dd className="font-display text-lg font-bold text-portal-success tabular-nums mt-0.5">
+                          +
+                          {fmtNum(
+                            arcadeResult.isPractice
+                              ? arcadeResult.summary.monedas
+                              : arcadeResult.response?.recompensa_otorgada ?? 0
+                          )}{' '}
+                          coins
+                        </dd>
+                      </div>
+
+                      {!arcadeResult.isPractice && arcadeResult.response && (
+                        <>
+                          <div className="bg-portal-inner border border-portal-inner-border rounded-xl p-3">
+                            <dt className="font-portal-mono text-[10px] uppercase text-portal-muted">
+                              Restante hoy
+                            </dt>
+                            <dd className="font-portal-mono font-bold text-portal-text tabular-nums mt-0.5">
+                              {fmtNum(arcadeResult.response.restante_hoy ?? 0)} coins
+                            </dd>
+                          </div>
+
+                          <div className="bg-portal-inner border border-portal-inner-border rounded-xl p-3">
+                            <dt className="font-portal-mono text-[10px] uppercase text-portal-muted">
+                              Saldo actual
+                            </dt>
+                            <dd className="font-portal-mono font-bold text-amber-300 tabular-nums mt-0.5">
+                              {fmtNum(arcadeResult.response.saldo_actual ?? displayCoins ?? 0)} coins
+                            </dd>
+                          </div>
+                        </>
+                      )}
+                    </dl>
+
+                    {arcadeResult.isPractice && (
+                      <p className="text-xs text-portal-muted">
+                        Partida completada en Modo Práctica (sin acreditación de coins). Vincula tu
+                        WhatsApp en <Link to="/perfil" className="text-portal-accent underline">Mi Perfil</Link> para
+                        ganar Meowl Coins reales.
+                      </p>
+                    )}
+
+                    {arcadeResult.error && (
+                      <div
+                        role="alert"
+                        className="p-3 rounded-xl bg-portal-danger/10 border border-portal-danger/35 text-xs text-portal-danger leading-relaxed"
+                      >
+                        {arcadeResult.error}
+                      </div>
+                    )}
+
+                    <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={handleBackToPlaza}
+                        className="min-h-[40px] px-4 py-2 rounded-xl bg-portal-inner border border-portal-inner-border hover:border-portal-accent text-portal-text text-xs font-medium"
+                      >
+                        Volver a la Plaza
+                      </button>
+                      <button
+                        type="button"
+                        disabled={startingArcade}
+                        onClick={handleStartArcade}
+                        className="min-h-[40px] px-5 py-2 rounded-xl bg-portal-accent text-portal-on-accent font-display text-xs font-bold inline-flex items-center gap-1.5 hover:opacity-90 disabled:opacity-60"
+                      >
+                        <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                          replay
+                        </span>
+                        <span>{startingArcade ? 'Iniciando...' : 'Jugar de nuevo'}</span>
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
+        </section>
+
+        {/* Barra inferior de pistas rápidas en escritorio */}
+        <footer className="hidden lg:flex items-center justify-between gap-4 text-[11px] font-portal-mono text-portal-muted px-1">
+          <span>
+            WASD / Flechas: moverse · E / Espacio: interactuar · Esc: cerrar diálogo
+          </span>
+          <span>
+            Paleta A · Noche Colonial-Tech de Salvatierra
+          </span>
+        </footer>
+      </div>
+    </div>
+  );
+};
+
+export default Meowl2D;

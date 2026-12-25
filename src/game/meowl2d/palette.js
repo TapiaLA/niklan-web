@@ -12,101 +12,101 @@ const SHARED_CHARACTER_COLORS = {
   boots: '#101218',
 };
 
-// 1. Paleta Mañana (06:00–10:59): Amanecer fresco rosado-dorado
+// 1. Paleta Mañana (06:00–10:59): Amanecer fresco rosado-lavanda
 export const MORNING_PALETTE = {
   theme: 'morning',
   label: 'Mañana Colonial',
   isBrightTheme: true,
-  bg: '#232A34',
-  bgRgb: [35, 42, 52],
+  bg: '#242336',
+  bgRgb: [36, 35, 54],
 
-  // Cantera tibia clara
-  cobbleBase: '#D8C7B8',
-  cobbleVein: '#E7D9CC',
-  cobbleGrout: '#AB9A8B',
-  curbTop: '#E5D8CC',
-  curbSide: '#9B897A',
-  curbHighlight: '#F4EAE0',
+  // Cantera clara con tinte rosado-lavanda de amanecer
+  cobbleBase: '#D9CDD8',
+  cobbleVein: '#EBE1EC',
+  cobbleGrout: '#A899AC',
+  curbTop: '#E5DAE8',
+  curbSide: '#93849B',
+  curbHighlight: '#F5EEF7',
 
-  // Pasto fresco de amanecer
-  grassBase: '#52B788',
-  grassBlade: '#409E73',
-  grassDeep: '#2F825C',
+  // Pasto fresco con rocío matutino (verde-menta frío vs esmeralda soleado de Día)
+  grassBase: '#4DB097',
+  grassBlade: '#39947E',
+  grassDeep: '#297262',
   flowerPrimary: '#FBCFE8',
   flowerSecondary: '#F59E0B',
   flowerCore: '#FEF3C7',
 
-  // Muros terracota suave + luz rosada-dorada
-  wallBase: '#C67B5C',
-  wallShadow: '#9B5A40',
-  wallHighlight: '#DF9779',
-  wallArch: '#522C21',
-  palaceWindowFill: '#FDE2C8',
-  palaceWindowCore: '#FFF7ED',
-  palaceArchGlow: 'rgba(253, 226, 200, 0.25)',
+  // Muros terracota rosado suave + reflejo cálido de alba
+  wallBase: '#C47B74',
+  wallShadow: '#935254',
+  wallHighlight: '#DE9992',
+  wallArch: '#492531',
+  palaceWindowFill: '#FDE2D2',
+  palaceWindowCore: '#FFF5F0',
+  palaceArchGlow: 'rgba(251, 207, 232, 0.28)',
 
-  // Teja suave
-  roofBase: '#9E4738',
-  roofHighlight: '#B95B4A',
-  roofShadow: '#703025',
+  // Teja con sombra fresca lavanda
+  roofBase: '#8E434F',
+  roofHighlight: '#A95663',
+  roofShadow: '#5E2936',
 
   // Faroles apagados en la mañana
   lampLit: false,
   lampGlow: '#CBD5E1',
-  lampCore: '#F1F5F9',
+  lampCore: '#F5F3FF',
   haloInner: 'rgba(253, 230, 138, 0)',
   haloMid: 'rgba(245, 158, 11, 0)',
-  ironDark: '#2A313D',
-  ironLight: '#4E596B',
+  ironDark: '#2C2A3E',
+  ironLight: '#54516E',
 
-  // Árboles frescos matutinos
-  treeTrunkDark: '#5E3D28',
-  treeTrunkLight: '#7E5438',
-  treeLeafDark: '#206347',
-  treeLeafMid: '#2F825E',
-  treeLeafLight: '#46A57B',
-  treeLeafHighlight: '#67C69C',
-  treeLeafSpark: '#9AE6C2',
+  // Árboles frescos con follaje verde-azulado de alba
+  treeTrunkDark: '#5A3B36',
+  treeTrunkLight: '#7A524B',
+  treeLeafDark: '#1E5B50',
+  treeLeafMid: '#2D7B6B',
+  treeLeafLight: '#439E8A',
+  treeLeafHighlight: '#67C2AE',
+  treeLeafSpark: '#A7F3D0',
 
   // Acentos Niklan
-  cyan: '#0EA5E9',
+  cyan: '#38BDF8',
   cyanDeep: '#0369A1',
   emerald: '#10B981',
   emeraldDeep: '#047857',
 
-  // Agua matutina
-  waterDark: '#0284C7',
-  waterMid: '#38BDF8',
-  waterShine: '#BAE6FD',
-  waterSpark: '#FFF7ED',
+  // Agua matutina con reflejo rosado del cielo
+  waterDark: '#1D4ED8',
+  waterMid: '#60A5FA',
+  waterShine: '#FBCFE8',
+  waterSpark: '#FFF1F2',
 
-  // Arena arcade (patio amanecer)
-  arenaGrout: '#1E252E',
-  arenaFloor: '#27303C',
-  arenaFloorHighlight: '#333F4F',
-  arenaFloorAccent: '#38BDF8',
+  // Arena arcade (patio amanecer lavanda)
+  arenaGrout: '#1E1D2E',
+  arenaFloor: '#28263B',
+  arenaFloorHighlight: '#35324E',
+  arenaFloorAccent: '#F9A8D4',
 
   // Etiquetas flotantes (alto contraste)
-  labelBgRgb: [20, 26, 34],
+  labelBgRgb: [22, 20, 34],
   labelBgOpacity: 0.88,
   labelLinkedText: '#67E8F9',
   labelGuestText: '#F8FAFC',
-  promptBorder: '#38BDF8',
+  promptBorder: '#F9A8D4',
   promptText: '#F8FAFC',
 
-  // Temporada Navidad — Mañana (nieve con tinte rosado-frío, luces muy tenues)
+  // Temporada Navidad — Mañana (nieve fresca rosado-lavanda, luces muy tenues)
   christmas: {
-    snowLight: '#F1F5F9',
+    snowLight: '#F5F3FF',
     snowHighlight: '#FCE7F3',
-    snowShadow: '#CBD5E1',
-    wetSheen: 'rgba(186, 230, 253, 0.22)',
+    snowShadow: '#C4B5FD',
+    wetSheen: 'rgba(249, 168, 212, 0.22)',
     lightsMode: 'dim', // 'off' | 'dim' | 'warm' | 'bright'
-    pineDark: '#174E3B',
-    pineMid: '#246B52',
-    pineLight: '#368F6F',
+    pineDark: '#174B45',
+    pineMid: '#246A61',
+    pineLight: '#358E82',
     starColor: '#F59E0B',
     starCore: '#FEF3C7',
-    flakeRgb: [241, 245, 249],
+    flakeRgb: [245, 243, 255],
     flakeAlphaNear: 0.72,
     flakeAlphaFar: 0.42,
   },

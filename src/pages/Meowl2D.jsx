@@ -1,5 +1,5 @@
 import { Component, useState, useEffect, useRef, useCallback, useMemo } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/authContext';
 import { usePageMeta } from '../hooks/usePageMeta';
 import {
@@ -10,11 +10,17 @@ import {
   iniciarJuego,
   MeowlApiError,
 } from '../services/meowlApi';
-import { createMeowl2DGame } from '../game/meowl2d/createGame';
+import { createMeowl2DGame, isMobileOrIOSDevice } from '../game/meowl2d/createGame';
 import { getThemePalette, resolveMexicoTimeTheme } from '../game/meowl2d/palette';
+import {
+  readSeasonUrlOverride,
+  resolveEffectiveSeason,
+  SEASON_META,
+} from '../game/meowl2d/season';
 import VirtualJoystick from '../components/VirtualJoystick';
 
 const THEME_STORAGE_KEY = 'meowl2d_theme_pref';
+const SEASON_STORAGE_KEY = 'meowl2d_season_pref';
 
 const intFmt = new Intl.NumberFormat('es-MX');
 const fmtNum = (val) => {
@@ -51,6 +57,24 @@ const readStoredThemePref = () => {
 const writeStoredThemePref = (pref) => {
   try {
     window.localStorage.setItem(THEME_STORAGE_KEY, pref);
+  } catch {
+    // Ignorar silenciosamente
+  }
+};
+
+const readStoredSeasonPref = () => {
+  try {
+    const val = window.localStorage.getItem(SEASON_STORAGE_KEY);
+    if (val === 'auto' || val === 'christmas' || val === 'none') return val;
+  } catch {
+    // Modo privado de Safari u storage restringido
+  }
+  return 'auto';
+};
+
+const writeStoredSeasonPref = (pref) => {
+  try {
+    window.localStorage.setItem(SEASON_STORAGE_KEY, pref);
   } catch {
     // Ignorar silenciosamente
   }
@@ -241,7 +265,13 @@ const THEME_OPTIONS = [
   { id: 'night', label: 'Noche', icon: 'dark_mode' },
 ];
 
-const QUICK_CHAT_PRESETS = ['¡Hola Salvatierra!', '¿Vamos al Arcade?', '¡Buen día!'];
+const SEASON_OPTIONS = [
+  { id: 'auto', label: 'Auto (México)' },
+  { id: 'christmas', label: 'Navidad' },
+  { id: 'none', label: 'Normal' },
+];
+
+const QUICK_CHAT_PRESETS = ['¡Hola Salvatierra!', '¿Vamos al Arcade?', '¡Felices fiestas!'];
 
 const Meowl2D = () => {
   usePageMeta({
@@ -251,13 +281,23 @@ const Meowl2D = () => {
     canonicalPath: '/juegos/meowl-2d',
   });
 
+  const location = useLocation();
   const { session, user, loading: authLoading } = useAuth();
   const accessToken = user && session?.access_token ? session.access_token : null;
 
-  // Ciclo Día / Noche (Auto / Día / Noche guardado en localStorage)
+  // Ciclo de 4 fases (Auto / Mañana / Día / Atardecer / Noche)
   const [themePref, setThemePref] = useState(readStoredThemePref);
   const activeTheme = themePref === 'auto' ? resolveMexicoTimeTheme() : themePref;
   const activePalette = getThemePalette(activeTheme);
+
+  // Temporada Festiva automática (15 dic – 6 ene en México, o ?season=... / Controles)
+  const [seasonPref, setSeasonPref] = useState(readStoredSeasonPref);
+  const seasonUrlOverride = readSeasonUrlOverride(location.search);
+  const activeSeason = resolveEffectiveSeason({
+    pref: seasonPref,
+    search: location.search,
+  });
+  const activeSeasonMeta = SEASON_META[activeSeason] || SEASON_META.none;
 
   // Datos vivos del servidor
   const [worldData, setWorldData] = useState({
@@ -279,8 +319,8 @@ const Meowl2D = () => {
   const [readyMountKey, setReadyMountKey] = useState('');
   const [runtimeError, setRuntimeError] = useState('');
 
-  // Modo pantalla completa híbrido + métricas reales del viewport (Safari iOS 15 safe)
-  const [isFullscreen, setIsFullscreen] = useState(false);
+  // Auto Viewport Fullscreen en móvil desde el arranque; en PC vista normal con teclado inmediato
+  const [isFullscreen, setIsFullscreen] = useState(() => isMobileOrIOSDevice());
   const [viewport, setViewport] = useState(getViewportSize);
   const isTouchDevice = useMemo(() => {
     if (typeof window === 'undefined') return false;
@@ -323,11 +363,27 @@ const Meowl2D = () => {
   const displayCoins =
     playerSummary.coins !== null ? playerSummary.coins + coinsBonus : null;
 
-  const handleSelectTheme = (nextPref) => {
+  const blurAndFocusCanvas = useCallback((event) => {
+    if (event?.currentTarget && typeof event.currentTarget.blur === 'function') {
+      event.currentTarget.blur();
+    }
+    gameRef.current?.focusCanvas();
+  }, []);
+
+  const handleSelectTheme = (nextPref, event) => {
     if (sceneMode === 'arcade') return;
     setThemePref(nextPref);
     writeStoredThemePref(nextPref);
     setRuntimeError('');
+    blurAndFocusCanvas(event);
+  };
+
+  const handleSelectSeason = (nextSeasonPref, event) => {
+    if (sceneMode === 'arcade') return;
+    setSeasonPref(nextSeasonPref);
+    writeStoredSeasonPref(nextSeasonPref);
+    setRuntimeError('');
+    blurAndFocusCanvas(event);
   };
 
   const handleRetryEngine = useCallback(() => {
@@ -536,7 +592,7 @@ const Meowl2D = () => {
   const petKey = playerSummary.mascota
     ? `${playerSummary.mascota.tipo || ''}:${playerSummary.mascota.nombre || ''}`
     : '';
-  const engineMountKey = `${worldData.loaded ? '1' : '0'}|${activeTheme}|${remountTick}|${playerSummary.vinculado ? '1' : '0'}|${playerSummary.alias}|${playerSummary.nivel}|${playerSummary.rango}|${playerSummary.esPresidente ? '1' : '0'}|${petKey}`;
+  const engineMountKey = `${worldData.loaded ? '1' : '0'}|${activeTheme}|${activeSeason}|${remountTick}|${playerSummary.vinculado ? '1' : '0'}|${playerSummary.alias}|${playerSummary.nivel}|${playerSummary.rango}|${playerSummary.esPresidente ? '1' : '0'}|${petKey}`;
   const gameReady = readyMountKey === engineMountKey && !runtimeError;
 
   useEffect(() => {
@@ -549,6 +605,7 @@ const Meowl2D = () => {
         containerEl: containerRef.current,
         profile: playerSummary,
         theme: activeTheme,
+        season: activeSeason,
         onReady: () => setReadyMountKey(engineMountKey),
         onError: (msg) => setRuntimeError(msg),
         onInteract: (landmarkId) => {
@@ -854,7 +911,7 @@ const Meowl2D = () => {
                     aria-pressed={selected}
                     aria-label={opt.label}
                     title={opt.label}
-                    onClick={() => handleSelectTheme(opt.id)}
+                    onClick={(e) => handleSelectTheme(opt.id, e)}
                     className={`min-h-[30px] px-2 py-1 rounded-md text-[11px] font-medium inline-flex items-center gap-1 transition-colors ${
                       selected
                         ? 'bg-portal-accent text-portal-on-accent font-bold'
@@ -872,7 +929,10 @@ const Meowl2D = () => {
 
             <button
               type="button"
-              onClick={toggleFullscreen}
+              onClick={(e) => {
+                toggleFullscreen();
+                blurAndFocusCanvas(e);
+              }}
               aria-label={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
               title={isFullscreen ? 'Salir de pantalla completa' : 'Pantalla completa'}
               className="min-h-[34px] px-2.5 py-1.5 rounded-lg bg-portal-surface border border-portal-border hover:border-portal-accent text-portal-muted hover:text-portal-accent text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
@@ -887,7 +947,10 @@ const Meowl2D = () => {
 
             <button
               type="button"
-              onClick={() => setActiveDialog((prev) => (prev === 'controls' ? null : 'controls'))}
+              onClick={(e) => {
+                e.currentTarget.blur();
+                setActiveDialog((prev) => (prev === 'controls' ? null : 'controls'));
+              }}
               className="min-h-[34px] px-2.5 py-1.5 rounded-lg bg-portal-surface border border-portal-border hover:border-portal-accent text-portal-muted hover:text-portal-accent text-xs font-medium inline-flex items-center gap-1.5 transition-colors"
             >
               <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
@@ -920,12 +983,13 @@ const Meowl2D = () => {
                 : 'relative w-full rounded-2xl overflow-hidden bg-[#0D0E10] border border-portal-border shadow-2xl'
             }
           >
-            {/* <canvas> explícito montado en React ocupando todo el visor disponible */}
+            {/* <canvas> explícito con tabIndex=0 para foco inmediato en PC */}
             <canvas
               key={engineMountKey}
               ref={canvasRef}
+              tabIndex={0}
               aria-label="Lienzo interactivo de Meowl 2D"
-              className="block w-full h-full"
+              className="block w-full h-full outline-none"
               style={TOUCH_LOCK_STYLE}
             />
 
@@ -1125,7 +1189,10 @@ const Meowl2D = () => {
                 {isFullscreen && (
                   <button
                     type="button"
-                    onClick={toggleFullscreen}
+                    onClick={(e) => {
+                      toggleFullscreen();
+                      blurAndFocusCanvas(e);
+                    }}
                     aria-label="Salir de pantalla completa"
                     title="Salir de pantalla completa"
                     className="w-8 h-8 rounded-xl bg-portal-bg/80 backdrop-blur-md border border-portal-border hover:border-portal-accent text-portal-text hover:text-portal-accent inline-flex items-center justify-center transition-colors shrink-0"
@@ -1157,7 +1224,10 @@ const Meowl2D = () => {
               >
                 <button
                   type="button"
-                  onClick={() => setActiveDialog('chat')}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setActiveDialog('chat');
+                  }}
                   aria-label="Abrir Chat de la Plaza (T)"
                   title="Chat de la Plaza (T)"
                   className="w-10 h-10 rounded-xl bg-portal-bg/80 backdrop-blur-md border border-portal-border hover:border-portal-accent text-portal-text hover:text-portal-accent flex items-center justify-center shadow-lg transition-colors"
@@ -1168,7 +1238,10 @@ const Meowl2D = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setActiveDialog('backpack')}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    setActiveDialog('backpack');
+                  }}
                   aria-label="Abrir Mochila e Inventario (I)"
                   title="Mochila (I)"
                   className="w-10 h-10 rounded-xl bg-portal-bg/80 backdrop-blur-md border border-portal-border hover:border-portal-accent text-portal-text hover:text-portal-accent flex items-center justify-center shadow-lg transition-colors"
@@ -1951,6 +2024,46 @@ const Meowl2D = () => {
                           </p>
                         </div>
                       </div>
+
+                      {/* Toggle discreto de Temporada Festiva (Auto por defecto) */}
+                      <div className="pt-2.5 border-t border-portal-border flex flex-col gap-2">
+                        <div className="flex items-center justify-between gap-2 text-xs">
+                          <span className="font-portal-mono text-[10px] uppercase text-portal-muted">
+                            Temporada Festiva
+                          </span>
+                          <span className="font-portal-mono text-[10px] text-portal-accent">
+                            {seasonUrlOverride
+                              ? `URL: ${activeSeasonMeta.shortLabel}`
+                              : activeSeasonMeta.label}
+                          </span>
+                        </div>
+                        <div className="grid grid-cols-3 gap-1.5">
+                          {SEASON_OPTIONS.map((opt) => {
+                            const selected = !seasonUrlOverride && seasonPref === opt.id;
+                            const isDisabled = sceneMode === 'arcade' || Boolean(seasonUrlOverride);
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                disabled={isDisabled}
+                                aria-pressed={selected}
+                                onClick={(e) => handleSelectSeason(opt.id, e)}
+                                className={`min-h-[34px] px-2.5 py-1.5 rounded-xl border text-xs font-medium transition-colors ${
+                                  selected
+                                    ? 'bg-portal-accent text-portal-on-accent border-portal-accent font-bold'
+                                    : 'bg-portal-inner border-portal-inner-border text-portal-muted hover:text-portal-text hover:border-portal-accent'
+                                } ${isDisabled ? 'opacity-50 cursor-not-allowed' : ''}`}
+                              >
+                                {opt.label}
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <p className="text-[11px] text-portal-muted">
+                          En modo <strong>Auto</strong>, Navidad se activa automáticamente del 15 de
+                          diciembre al 6 de enero (hora de México).
+                        </p>
+                      </div>
                     </>
                   )}
                 </div>
@@ -2097,7 +2210,9 @@ const Meowl2D = () => {
             WASD: mover · Shift: correr/dash · E/Espacio: interactuar/pulso · T: chat · I: mochila
           </span>
           <span>
-            {activePalette.label} ({themePref === 'auto' ? 'Auto · México' : 'Manual'})
+            {activePalette.label}
+            {activeSeason === 'christmas' ? ' · Navidad' : ''} (
+            {themePref === 'auto' ? 'Auto · México' : 'Manual'})
           </span>
         </footer>
       </div>

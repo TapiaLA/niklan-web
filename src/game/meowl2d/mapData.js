@@ -136,3 +136,64 @@ export const LAMPS = [
   { col: 10, row: 18 },
   { col: 16, row: 18 },
 ];
+
+// ============================================================================
+// MAPA DE CALOR (Temporada de Navidad)
+// Fuentes de calor: faroles, Kiosco central, Portal Arcade, Palacio y Mercado Negro
+// ============================================================================
+export const HEAT_SOURCES = [
+  // Todos los faroles
+  ...LAMPS.map(({ col, row }) => ({ col: col + 0.5, row: row + 0.5 })),
+  // Kiosco central
+  { col: 13.0, row: 11.2 },
+  // Portal de Cacería Arcade
+  { col: 24.5, row: 11.2 },
+  // Fachada y entrada del Palacio de Gobierno
+  { col: 11.8, row: 3.6 },
+  { col: 13.0, row: 3.8 },
+  { col: 14.2, row: 3.6 },
+  // Fachada y entrada del Callejón del Mercado Negro
+  { col: 3.0, row: 11.2 },
+  { col: 4.2, row: 11.4 },
+];
+
+/**
+ * Calcula la zona térmica de un tile (col, row) respecto a la fuente de calor más cercana:
+ * - d <= 1.8       => 'melted' (libre de nieve, leve brillo húmedo)
+ * - 1.8 < d <= 3.1 => 'transition' (tile base con parches irregulares en esquinas y juntas)
+ * - d > 3.1        => 'cold' (mayor acumulación conservando textura debajo)
+ */
+export const getTileSnowZone = (col, row) => {
+  const cx = col + 0.5;
+  const cy = row + 0.5;
+  let minDist = Infinity;
+
+  for (let i = 0; i < HEAT_SOURCES.length; i++) {
+    const src = HEAT_SOURCES[i];
+    const d = Math.hypot(cx - src.col, cy - src.row);
+    if (d < minDist) {
+      minDist = d;
+    }
+  }
+
+  if (minDist <= 1.8) return 'melted';
+  if (minDist <= 3.1) return 'transition';
+  return 'cold';
+};
+
+// ============================================================================
+// PROPS FESTIVOS DE NAVIDAD (sin bloquear caminos ni entradas)
+// ============================================================================
+// Pino de Navidad lucidor cerca del Kiosco (esquina sureste de la glorieta, libre de paso)
+export const CHRISTMAS_TREE = {
+  x: 16 * TILE_SIZE + 8,
+  y: 12 * TILE_SIZE + 22,
+  collider: { offsetX: -16, offsetY: -16, w: 32, h: 16 },
+};
+
+// 3 muñecos de nieve ubicados exclusivamente en zonas frías de pasto (d > 3.1)
+export const SNOWMEN = [
+  { col: 4, row: 1.5 }, // Pasto frío noroeste (d > 6)
+  { col: 23, row: 1.6 }, // Pasto frío noreste (d > 7)
+  { col: 4, row: 20.3 }, // Pasto frío suroeste (d > 6)
+];

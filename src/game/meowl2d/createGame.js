@@ -27,9 +27,9 @@ const ensureSafari15Compatibility = () => {
 
 /**
  * Detecta iOS / dispositivos móviles para fijar pixelDensity: 1
- * y evitar que el framebuffer WebGL exceda la RAM (ej. iPhone 6s Plus 2 GB).
+ * y activar viewport fullscreen automático en móviles.
  */
-const isMobileOrIOSDevice = () => {
+export const isMobileOrIOSDevice = () => {
   if (typeof navigator === 'undefined') return false;
   const ua = navigator.userAgent || '';
   const isIOS =
@@ -40,16 +40,25 @@ const isMobileOrIOSDevice = () => {
   return isIOS || isMobile || isSmallScreen;
 };
 
+const isTextInputFocused = () => {
+  if (typeof document === 'undefined') return false;
+  const el = document.activeElement;
+  if (!el) return false;
+  const tag = el.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || Boolean(el.isContentEditable);
+};
+
 /**
  * Monta una instancia aislada de KAPLAY sobre un <canvas> explícito de React
- * con soporte de joystick analógico 360°, redimensionado limpio sin reiniciar
- * escenas y limpieza estricta compatible con React StrictMode y Safari iOS 15.
+ * con teclado global inmediato (sin clic previo), joystick analógico 360°,
+ * ciclo de 4 fases + temporadas festivas y limpieza estricta compatible con iOS 15.
  */
 export const createMeowl2DGame = ({
   canvasEl,
   containerEl,
   profile,
   theme = 'night',
+  season = 'none',
   onReady,
   onError,
   onInteract,
@@ -71,6 +80,7 @@ export const createMeowl2DGame = ({
     : Math.min(window.devicePixelRatio || 1, 2);
 
   // Dimensiones explícitas antes de inicializar WebGL (nunca 0x0 en Safari iOS 15)
+  canvasEl.tabIndex = 0;
   canvasEl.width = initialW * pixelDensity;
   canvasEl.height = initialH * pixelDensity;
   canvasEl.style.display = 'block';
@@ -78,6 +88,19 @@ export const createMeowl2DGame = ({
   canvasEl.style.height = '100%';
   canvasEl.style.imageRendering = 'pixelated';
   canvasEl.style.touchAction = 'none';
+
+  const focusCanvas = () => {
+    if (!canvasEl || isMobileOrIOSDevice()) return;
+    try {
+      canvasEl.focus({ preventScroll: true });
+    } catch {
+      try {
+        canvasEl.focus();
+      } catch {
+        // Ignorar en navegadores restringidos
+      }
+    }
+  };
 
   let destroyed = false;
   let ready = false;
@@ -114,8 +137,6 @@ export const createMeowl2DGame = ({
   canvasEl.addEventListener('webglcontextlost', handleContextLost, false);
 
   try {
-    // Omitimos width/height fijos para que KAPLAY redimensione automáticamente el
-    // framebuffer y k.width()/k.height() al rotar o entrar/salir de fullscreen sin reiniciar escenas
     k = kaplay({
       global: false,
       canvas: canvasEl,
@@ -138,8 +159,26 @@ export const createMeowl2DGame = ({
     });
   }
 
-  // Vector analógico continuo [-1, 1] alimentado por VirtualJoystick
+  // Estado compartido de teclado global + vector analógico continuo [-1, 1]
   const analogInput = { x: 0, y: 0 };
+  const keyboardInput = {
+    up: false,
+    down: false,
+    left: false,
+    right: false,
+    shift: false,
+  };
+
+  const clearAllInputs = () => {
+    analogInput.x = 0;
+    analogInput.y = 0;
+    keyboardInput.up = false;
+    keyboardInput.down = false;
+    keyboardInput.left = false;
+    keyboardInput.right = false;
+    keyboardInput.shift = false;
+    sprintHeld = false;
+  };
 
   const cloakTheme = resolvePlayerCloakTheme({
     nivel: profile?.nivel ?? 1,
@@ -161,9 +200,11 @@ export const createMeowl2DGame = ({
   const bridge = {
     getProfile: () => normalizedProfile,
     getTheme: () => theme,
+    getSeason: () => season,
     isDialogOpen: () => dialogOpen,
-    isSprintHeld: () => sprintHeld,
+    isSprintHeld: () => sprintHeld || keyboardInput.shift,
     getAnalogInput: () => analogInput,
+    getKeyboardInput: () => keyboardInput,
     onInteract: (id) => {
       if (!destroyed && onInteract) onInteract(id);
     },
@@ -225,26 +266,79 @@ export const createMeowl2DGame = ({
   window.addEventListener('resize', scheduleViewportSync);
   window.addEventListener('orientationchange', scheduleViewportSync);
 
-  // Prevenir scroll accidental con flechas o barra espaciadora mientras se juega
+  // Teclado global en window: funciona desde el primer segundo en PC sin clic previo en el canvas
   const handleWindowKeyDown = (event) => {
-    if (dialogOpen) return;
+    if (destroyed || dialogOpen || isTextInputFocused()) return;
+
+    const code = event.code || '';
+    const key = (event.key || '').toLowerCase();
+
     if (
-      event.key === 'ArrowUp' ||
-      event.key === 'ArrowDown' ||
-      event.key === 'ArrowLeft' ||
-      event.key === 'ArrowRight' ||
-      event.key === ' '
+      code === 'ArrowUp' ||
+      code === 'ArrowDown' ||
+      code === 'ArrowLeft' ||
+      code === 'ArrowRight' ||
+      code === 'Space' ||
+      key === ' '
     ) {
-      const tag = event.target?.tagName;
-      if (tag !== 'INPUT' && tag !== 'TEXTAREA' && tag !== 'BUTTON') {
-        event.preventDefault();
+      // Evitar scroll o re-activación accidental de botones del HUD
+      event.preventDefault();
+    }
+
+    if (code === 'ArrowUp' || code === 'KeyW' || key === 'w') {
+      keyboardInput.up = true;
+    } else if (code === 'ArrowDown' || code === 'KeyS' || key === 's') {
+      keyboardInput.down = true;
+    } else if (code === 'ArrowLeft' || code === 'KeyA' || key === 'a') {
+      keyboardInput.left = true;
+    } else if (code === 'ArrowRight' || code === 'KeyD' || key === 'd') {
+      keyboardInput.right = true;
+    } else if (code === 'ShiftLeft' || code === 'ShiftRight' || key === 'shift') {
+      keyboardInput.shift = true;
+      if (!event.repeat && dashHandler) {
+        dashHandler();
+      }
+    } else if ((code === 'KeyE' || code === 'Space' || key === 'e' || key === ' ') && !event.repeat) {
+      if (actionHandler) {
+        actionHandler();
       }
     }
   };
-  window.addEventListener('keydown', handleWindowKeyDown, { passive: false });
 
-  // Cargar sprites procedurales con la paleta activa (day / night) y arrancar en la Plaza
-  loadAllSprites(k, { cloakTheme, petSpecies, theme })
+  const handleWindowKeyUp = (event) => {
+    const code = event.code || '';
+    const key = (event.key || '').toLowerCase();
+
+    if (code === 'ArrowUp' || code === 'KeyW' || key === 'w') {
+      keyboardInput.up = false;
+    } else if (code === 'ArrowDown' || code === 'KeyS' || key === 's') {
+      keyboardInput.down = false;
+    } else if (code === 'ArrowLeft' || code === 'KeyA' || key === 'a') {
+      keyboardInput.left = false;
+    } else if (code === 'ArrowRight' || code === 'KeyD' || key === 'd') {
+      keyboardInput.right = false;
+    } else if (code === 'ShiftLeft' || code === 'ShiftRight' || key === 'shift') {
+      keyboardInput.shift = false;
+    }
+  };
+
+  const handleWindowBlur = () => {
+    clearAllInputs();
+  };
+
+  const handleVisibilityChange = () => {
+    if (document.hidden) {
+      clearAllInputs();
+    }
+  };
+
+  window.addEventListener('keydown', handleWindowKeyDown, { passive: false });
+  window.addEventListener('keyup', handleWindowKeyUp);
+  window.addEventListener('blur', handleWindowBlur);
+  document.addEventListener('visibilitychange', handleVisibilityChange);
+
+  // Cargar sprites procedurales con fase del día + temporada y arrancar en la Plaza
+  loadAllSprites(k, { cloakTheme, petSpecies, theme, season })
     .then(() => {
       if (destroyed) return;
       try {
@@ -252,6 +346,7 @@ export const createMeowl2DGame = ({
         registerArcadeScene(k, bridge);
         ready = true;
         k.go('plaza');
+        focusCanvas();
         if (onReady) onReady();
       } catch (err) {
         reportError(err, 'No se pudieron iniciar las escenas de Meowl 2D.');
@@ -264,25 +359,23 @@ export const createMeowl2DGame = ({
   return {
     goToPlaza: () => {
       if (destroyed || !ready) return;
-      analogInput.x = 0;
-      analogInput.y = 0;
-      sprintHeld = false;
+      clearAllInputs();
       dashHandler = null;
       retireHandler = null;
       resizeHandler = null;
       chatBubbleHandler = null;
       k.go('plaza');
+      focusCanvas();
     },
     goToArcade: () => {
       if (destroyed || !ready) return;
-      analogInput.x = 0;
-      analogInput.y = 0;
-      sprintHeld = false;
+      clearAllInputs();
       actionHandler = null;
       dashHandler = null;
       resizeHandler = null;
       chatBubbleHandler = null;
       k.go('arcade');
+      focusCanvas();
     },
     retireArcade: () => {
       if (destroyed || !ready) return;
@@ -291,11 +384,12 @@ export const createMeowl2DGame = ({
     setDialogOpen: (open) => {
       dialogOpen = Boolean(open);
       if (dialogOpen) {
-        analogInput.x = 0;
-        analogInput.y = 0;
-        sprintHeld = false;
+        clearAllInputs();
+      } else {
+        focusCanvas();
       }
     },
+    focusCanvas,
     setSprintHeld: (held) => {
       sprintHeld = Boolean(held);
     },
@@ -344,6 +438,9 @@ export const createMeowl2DGame = ({
       window.removeEventListener('resize', scheduleViewportSync);
       window.removeEventListener('orientationchange', scheduleViewportSync);
       window.removeEventListener('keydown', handleWindowKeyDown);
+      window.removeEventListener('keyup', handleWindowKeyUp);
+      window.removeEventListener('blur', handleWindowBlur);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       canvasEl.removeEventListener('webglcontextlost', handleContextLost, false);
       try {
         if (k) k.quit();

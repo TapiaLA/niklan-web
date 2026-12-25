@@ -299,7 +299,7 @@ export const registerArcadeScene = (k, bridge) => {
       });
     };
 
-    // Permitir retiro seguro, pulso (A / E / Espacio) y dash (B / Shift)
+    // Retiro seguro, pulso (A / E / Espacio) y dash (B / Shift) gestionados por el puente global
     bridge.setRetireHandler(() => {
       if (!finished && elapsedSec >= 5) {
         finishRun('retired');
@@ -307,9 +307,6 @@ export const registerArcadeScene = (k, bridge) => {
     });
     bridge.setActionHandler(triggerPulseAttack);
     bridge.setDashHandler(triggerDash);
-    k.onKeyPress('e', triggerPulseAttack);
-    k.onKeyPress('space', triggerPulseAttack);
-    k.onKeyPress('shift', triggerDash);
 
     // Inicio con 2 monedas y 2 patrullas
     spawnCoin();
@@ -370,15 +367,16 @@ export const registerArcadeScene = (k, bridge) => {
         emitHud();
       }
 
-      // Movimiento del jugador en 360° (teclado + joystick analógico + dash direccional)
+      // Movimiento del jugador en 360° (teclado global inmediato + joystick analógico + dash)
       let mx;
       let my;
+      const kb = bridge.getKeyboardInput();
       let kx = 0;
       let ky = 0;
-      if (k.isKeyDown('left') || k.isKeyDown('a')) kx -= 1;
-      if (k.isKeyDown('right') || k.isKeyDown('d')) kx += 1;
-      if (k.isKeyDown('up') || k.isKeyDown('w')) ky -= 1;
-      if (k.isKeyDown('down') || k.isKeyDown('s')) ky += 1;
+      if (kb.left || k.isKeyDown('left') || k.isKeyDown('a')) kx -= 1;
+      if (kb.right || k.isKeyDown('right') || k.isKeyDown('d')) kx += 1;
+      if (kb.up || k.isKeyDown('up') || k.isKeyDown('w')) ky -= 1;
+      if (kb.down || k.isKeyDown('down') || k.isKeyDown('s')) ky += 1;
 
       if (kx !== 0 || ky !== 0) {
         const kLen = Math.hypot(kx, ky);

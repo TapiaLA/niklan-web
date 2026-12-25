@@ -1,6 +1,8 @@
 import { escapeKaplayText, getThemePalette, SPRITE_SCALE, TILE_SIZE } from '../palette';
 import {
   BENCHES,
+  CHRISTMAS_TREE,
+  getTileSnowZone,
   LAMPS,
   LANDMARKS,
   MAP_COLS,
@@ -8,6 +10,7 @@ import {
   MAP_ROWS,
   MAP_WIDTH_PX,
   PLAYER_SPAWN,
+  SNOWMEN,
   TERRAIN_GRID,
   TREES,
 } from '../mapData';
@@ -26,25 +29,62 @@ export const registerPlazaScene = (k, bridge) => {
   k.scene('plaza', () => {
     const profile = bridge.getProfile();
     const pal = getThemePalette(bridge.getTheme());
+    const isChristmas = bridge.getSeason() === 'christmas';
     const colliders = [];
 
-    // 1. Terreno base (z = -1000)
+    // 1. Terreno base con mapa de calor realista en Temporada de Navidad (z = -1000)
     for (let row = 0; row < MAP_ROWS; row++) {
       for (let col = 0; col < MAP_COLS; col++) {
         const ch = TERRAIN_GRID[row][col];
         const x = col * TILE_SIZE;
         const y = row * TILE_SIZE;
+        const snowZone = isChristmas ? getTileSnowZone(col, row) : 'none';
 
         let spriteName = 'tile_cobble_a';
         let animName = null;
-        if (ch === ',') spriteName = 'tile_cobble_b';
-        else if (ch === 'g') spriteName = 'tile_grass_a';
-        else if (ch === 'f') spriteName = 'tile_grass_b';
-        else if (ch === 'c') spriteName = 'tile_curb';
-        else if (ch === 'w') {
+
+        if (ch === '.') {
+          spriteName =
+            snowZone === 'melted'
+              ? 'tile_cobble_melted_a'
+              : snowZone === 'transition'
+                ? 'tile_cobble_trans_a'
+                : snowZone === 'cold'
+                  ? 'tile_cobble_cold_a'
+                  : 'tile_cobble_a';
+        } else if (ch === ',') {
+          spriteName =
+            snowZone === 'melted'
+              ? 'tile_cobble_melted_b'
+              : snowZone === 'transition'
+                ? 'tile_cobble_trans_b'
+                : snowZone === 'cold'
+                  ? 'tile_cobble_cold_b'
+                  : 'tile_cobble_b';
+        } else if (ch === 'g') {
+          spriteName =
+            snowZone === 'transition'
+              ? 'tile_grass_trans_a'
+              : snowZone === 'cold'
+                ? 'tile_grass_cold_a'
+                : 'tile_grass_a';
+        } else if (ch === 'f') {
+          spriteName =
+            snowZone === 'transition'
+              ? 'tile_grass_trans_b'
+              : snowZone === 'cold'
+                ? 'tile_grass_cold_b'
+                : 'tile_grass_b';
+        } else if (ch === 'c') {
+          spriteName =
+            snowZone === 'transition'
+              ? 'tile_curb_trans'
+              : snowZone === 'cold'
+                ? 'tile_curb_cold'
+                : 'tile_curb';
+        } else if (ch === 'w') {
           spriteName = 'tile_fountain_water';
           animName = 'flow';
-          // El agua de la fuente es sólida
           colliders.push({ x: x + 2, y: y + 2, w: TILE_SIZE - 4, h: TILE_SIZE - 4 });
         }
 
@@ -59,12 +99,14 @@ export const registerPlazaScene = (k, bridge) => {
 
     // 2. Edificios / Landmarks 3/4 con Y-sorting (anchor en base)
     LANDMARKS.forEach((lm) => {
-      const animOpt =
-        lm.sprite === 'prop_blackmarket'
-          ? { anim: 'neon' }
-          : lm.sprite === 'prop_portal'
-            ? { anim: 'pulse' }
-            : undefined;
+      let animOpt;
+      if (lm.sprite === 'prop_blackmarket') {
+        animOpt = { anim: 'neon' };
+      } else if (lm.sprite === 'prop_portal') {
+        animOpt = { anim: 'pulse' };
+      } else if (isChristmas && (lm.sprite === 'prop_kiosk' || lm.sprite === 'prop_palace')) {
+        animOpt = { anim: 'festive' };
+      }
 
       k.add([
         k.sprite(lm.sprite, animOpt),
@@ -81,6 +123,49 @@ export const registerPlazaScene = (k, bridge) => {
         h: lm.collider.h,
       });
     });
+
+    // 2b. Elementos festivos de Navidad (Y-sorted y sin bloquear caminos)
+    if (isChristmas) {
+      // Pino de Navidad cerca del Kiosco
+      if (pal.lampLit && (pal.christmas.lightsMode === 'warm' || pal.christmas.lightsMode === 'bright')) {
+        k.add([
+          k.sprite('fx_lamp_halo'),
+          k.pos(CHRISTMAS_TREE.x, CHRISTMAS_TREE.y - 76),
+          k.anchor('center'),
+          k.scale(1.8),
+          k.opacity(pal.christmas.lightsMode === 'bright' ? 0.72 : 0.5),
+          k.z(Math.floor(CHRISTMAS_TREE.y) + 400),
+        ]);
+      }
+
+      k.add([
+        k.sprite('prop_christmas_tree', { anim: 'twinkle' }),
+        k.pos(CHRISTMAS_TREE.x, CHRISTMAS_TREE.y),
+        k.anchor('bot'),
+        k.scale(SPRITE_SCALE),
+        k.z(Math.floor(CHRISTMAS_TREE.y)),
+      ]);
+      colliders.push({
+        x: CHRISTMAS_TREE.x + CHRISTMAS_TREE.collider.offsetX,
+        y: CHRISTMAS_TREE.y + CHRISTMAS_TREE.collider.offsetY,
+        w: CHRISTMAS_TREE.collider.w,
+        h: CHRISTMAS_TREE.collider.h,
+      });
+
+      // Muñecos de nieve exclusivamente en zonas frías de pasto
+      SNOWMEN.forEach(({ col, row }) => {
+        const sx = col * TILE_SIZE + TILE_SIZE / 2;
+        const sy = row * TILE_SIZE + TILE_SIZE;
+        k.add([
+          k.sprite('prop_snowman'),
+          k.pos(sx, sy),
+          k.anchor('bot'),
+          k.scale(SPRITE_SCALE),
+          k.z(Math.floor(sy)),
+        ]);
+        colliders.push({ x: sx - 10, y: sy - 14, w: 20, h: 12 });
+      });
+    }
 
     // 3. Árboles nocturnos (Y-sorted: tronco colisiona, copa caminable por detrás)
     TREES.forEach(({ col, row }) => {
@@ -262,10 +347,70 @@ export const registerPlazaScene = (k, bridge) => {
       }
     };
 
-    // Escuchar interacción por teclado y botón táctil A
-    k.onKeyPress('e', triggerInteract);
-    k.onKeyPress('space', triggerInteract);
+    // Interacción gestionada por el puente global de teclado (sin clic previo) y botón táctil A
     bridge.setActionHandler(triggerInteract);
+
+    // Partículas de nieve cayendo (arreglo fijo de 46 copos en 1 solo onDraw — ultra-ligero para iOS 15)
+    if (isChristmas) {
+      const FLAKE_COUNT = 46;
+      const flakes = [];
+      const initW = Math.max(320, k.width());
+      const initH = Math.max(320, k.height());
+      for (let i = 0; i < FLAKE_COUNT; i++) {
+        const isNear = i % 3 === 0;
+        flakes.push({
+          x: Math.random() * initW,
+          y: Math.random() * initH,
+          speedY: isNear ? 28 + Math.random() * 16 : 14 + Math.random() * 10,
+          driftAmp: isNear ? 16 + Math.random() * 10 : 8 + Math.random() * 6,
+          driftFreq: 0.7 + Math.random() * 0.9,
+          phase: Math.random() * Math.PI * 2,
+          size: isNear ? 2 : 1,
+          opacity: isNear ? pal.christmas.flakeAlphaNear : pal.christmas.flakeAlphaFar,
+        });
+      }
+
+      const flakeColor = k.rgb(
+        pal.christmas.flakeRgb[0],
+        pal.christmas.flakeRgb[1],
+        pal.christmas.flakeRgb[2]
+      );
+
+      const snowOverlay = k.add([k.pos(0, 0), k.fixed(), k.z(9800)]);
+
+      snowOverlay.onUpdate(() => {
+        const dt = Math.min(k.dt(), 0.05);
+        const t = k.time();
+        const sw = Math.max(320, k.width());
+        const sh = Math.max(240, k.height());
+
+        for (let i = 0; i < flakes.length; i++) {
+          const f = flakes[i];
+          f.y += f.speedY * dt;
+          f.x += Math.sin(t * f.driftFreq + f.phase) * f.driftAmp * dt;
+
+          if (f.y > sh + 4) {
+            f.y = -4;
+            f.x = Math.random() * sw;
+          }
+          if (f.x < -4) f.x = sw + 4;
+          else if (f.x > sw + 4) f.x = -4;
+        }
+      });
+
+      snowOverlay.onDraw(() => {
+        for (let i = 0; i < flakes.length; i++) {
+          const f = flakes[i];
+          k.drawRect({
+            pos: k.vec2(Math.floor(f.x), Math.floor(f.y)),
+            width: f.size,
+            height: f.size,
+            color: flakeColor,
+            opacity: f.opacity,
+          });
+        }
+      });
+    }
 
     // Escala y cámara responsivas (nítidas en portrait y landscape móvil)
     const getPlazaScale = () => {
@@ -310,12 +455,13 @@ export const registerPlazaScene = (k, bridge) => {
       let my = 0;
 
       if (!dialogOpen) {
+        const kb = bridge.getKeyboardInput();
         let kx = 0;
         let ky = 0;
-        if (k.isKeyDown('left') || k.isKeyDown('a')) kx -= 1;
-        if (k.isKeyDown('right') || k.isKeyDown('d')) kx += 1;
-        if (k.isKeyDown('up') || k.isKeyDown('w')) ky -= 1;
-        if (k.isKeyDown('down') || k.isKeyDown('s')) ky += 1;
+        if (kb.left || k.isKeyDown('left') || k.isKeyDown('a')) kx -= 1;
+        if (kb.right || k.isKeyDown('right') || k.isKeyDown('d')) kx += 1;
+        if (kb.up || k.isKeyDown('up') || k.isKeyDown('w')) ky -= 1;
+        if (kb.down || k.isKeyDown('down') || k.isKeyDown('s')) ky += 1;
 
         if (kx !== 0 || ky !== 0) {
           const kLen = Math.hypot(kx, ky);

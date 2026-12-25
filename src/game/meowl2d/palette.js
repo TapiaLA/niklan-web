@@ -94,6 +94,23 @@ export const MORNING_PALETTE = {
   promptBorder: '#38BDF8',
   promptText: '#F8FAFC',
 
+  // Temporada Navidad — Mañana (nieve con tinte rosado-frío, luces muy tenues)
+  christmas: {
+    snowLight: '#F1F5F9',
+    snowHighlight: '#FCE7F3',
+    snowShadow: '#CBD5E1',
+    wetSheen: 'rgba(186, 230, 253, 0.22)',
+    lightsMode: 'dim', // 'off' | 'dim' | 'warm' | 'bright'
+    pineDark: '#174E3B',
+    pineMid: '#246B52',
+    pineLight: '#368F6F',
+    starColor: '#F59E0B',
+    starCore: '#FEF3C7',
+    flakeRgb: [241, 245, 249],
+    flakeAlphaNear: 0.72,
+    flakeAlphaFar: 0.42,
+  },
+
   ...SHARED_CHARACTER_COLORS,
 };
 
@@ -168,6 +185,23 @@ export const DAY_PALETTE = {
   labelGuestText: '#F8FAFC',
   promptBorder: '#38BDF8',
   promptText: '#F8FAFC',
+
+  // Temporada Navidad — Día (nieve blanca brillante, guirnaldas y focos diurnos sólidos sin halo)
+  christmas: {
+    snowLight: '#F8FAFC',
+    snowHighlight: '#FFFFFF',
+    snowShadow: '#BAE6FD',
+    wetSheen: 'rgba(14, 165, 233, 0.18)',
+    lightsMode: 'off',
+    pineDark: '#165B33',
+    pineMid: '#227C47',
+    pineLight: '#34A261',
+    starColor: '#EAB308',
+    starCore: '#FEF08A',
+    flakeRgb: [248, 250, 252],
+    flakeAlphaNear: 0.84,
+    flakeAlphaFar: 0.48,
+  },
 
   ...SHARED_CHARACTER_COLORS,
 };
@@ -254,6 +288,23 @@ export const SUNSET_PALETTE = {
   promptBorder: '#FDE68A',
   promptText: '#FEF3C7',
 
+  // Temporada Navidad — Atardecer (nieve con reflejo cálido dorado, luces recién encendidas)
+  christmas: {
+    snowLight: '#FEF3C7',
+    snowHighlight: '#FFFBEB',
+    snowShadow: '#D6B4A8',
+    wetSheen: 'rgba(251, 146, 60, 0.22)',
+    lightsMode: 'warm',
+    pineDark: '#1B3E2B',
+    pineMid: '#2A593C',
+    pineLight: '#3C754F',
+    starColor: '#FB923C',
+    starCore: '#FEF3C7',
+    flakeRgb: [254, 243, 199],
+    flakeAlphaNear: 0.78,
+    flakeAlphaFar: 0.44,
+  },
+
   ...SHARED_CHARACTER_COLORS,
 };
 
@@ -328,6 +379,23 @@ export const NIGHT_PALETTE = {
   labelGuestText: '#D2D6E0',
   promptBorder: '#67E8F9',
   promptText: '#67E8F9',
+
+  // Temporada Navidad — Noche (nieve lunar blanco-azulada tenue, luces y estrella con halos suaves)
+  christmas: {
+    snowLight: '#CBD5E1',
+    snowHighlight: '#E2E8F0',
+    snowShadow: '#64748B',
+    wetSheen: 'rgba(103, 232, 249, 0.14)',
+    lightsMode: 'bright',
+    pineDark: '#0D2A22',
+    pineMid: '#154235',
+    pineLight: '#1E5A48',
+    starColor: '#F59E0B',
+    starCore: '#FDE68A',
+    flakeRgb: [203, 213, 225],
+    flakeAlphaNear: 0.72,
+    flakeAlphaFar: 0.38,
+  },
 
   ...SHARED_CHARACTER_COLORS,
 };

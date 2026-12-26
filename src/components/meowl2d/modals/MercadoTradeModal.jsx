@@ -21,10 +21,19 @@ const MODE_META = {
   subastas: { title: 'Puesto de Subastas', eyebrow: 'Pregonero Vex · En vivo' },
 };
 
+const formatApiError = (err, fallbackMsg) => {
+  if (err instanceof MeowlApiError) {
+    const codeTag = err.status > 0 ? `[HTTP ${err.status}] ` : '[Red] ';
+    return `${codeTag}${err.message}`;
+  }
+  return err?.message || fallbackMsg;
+};
+
 /**
  * Panel interactivo de comercio y crafteo conectado a /api/meowl/mercado/*.
- * Mantiene el puesto abierto tras operar, sincroniza el HUD al instante y
- * devuelve el foco al canvas al cerrarse.
+ * Mantiene el puesto abierto tras operar, sincroniza el HUD al instante,
+ * nunca muestra 0 coins ni listas vacías silenciosas en caso de error,
+ * y devuelve el foco al canvas al cerrarse.
  */
 const MercadoTradeModal = ({
   initialMode = 'comprar',
@@ -36,13 +45,15 @@ const MercadoTradeModal = ({
   onClose,
 }) => {
   const isAuctionOnly = initialMode === 'subastas';
-  const [loading, setLoading] = useState(!isAuctionOnly && Boolean(accessToken && playerSummary.vinculado));
+  const canQueryMercado = !isAuctionOnly && Boolean(accessToken && playerSummary.vinculado);
+
+  const [loading, setLoading] = useState(canQueryMercado);
   const [mercado, setMercado] = useState(null);
-  const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
+  const [actionError, setActionError] = useState('');
   const [feedback, setFeedback] = useState('');
   const [busy, setBusy] = useState(false);
 
-  // Estado de selección para Comprar y Vender
   const [selectedBuyId, setSelectedBuyId] = useState(null);
   const [buyQty, setBuyQty] = useState(1);
   const [sellSubTab, setSellSubTab] = useState(initialMode === 'vender_oro' ? 'oro' : 'botin');
@@ -50,46 +61,59 @@ const MercadoTradeModal = ({
   const [sellQty, setSellQty] = useState(1);
 
   const meta = MODE_META[initialMode] || MODE_META.comprar;
+  const fallbackCash = playerSummary.efectivo ?? playerSummary.coins;
 
   const loadMercado = useCallback(
     async (silent = false) => {
-      if (isAuctionOnly || !accessToken || !playerSummary.vinculado) return;
-      if (!silent) setLoading(true);
+      if (!canQueryMercado) return;
+      if (!silent) {
+        setLoading(true);
+        setLoadError('');
+      }
       try {
         const res = await getMercadoEstado(accessToken);
-        const normalized = normalizeMercadoEstado(res);
+        const normalized = normalizeMercadoEstado(res, playerSummary.inventoryItems);
+        if (!normalized) {
+          throw new Error('Respuesta inesperada de /api/meowl/mercado/estado.');
+        }
         setMercado(normalized);
-        setError('');
+        setLoadError('');
       } catch (err) {
-        const msg =
-          err instanceof MeowlApiError
-            ? err.message
-            : 'No se pudo cargar el estado del Mercado Negro.';
-        setError(msg);
+        const msg = formatApiError(err, 'No se pudo cargar el estado del Mercado Negro.');
+        if (!silent) {
+          setMercado(null);
+          setLoadError(msg);
+        } else {
+          setActionError(msg);
+        }
       } finally {
         if (!silent) setLoading(false);
       }
     },
-    [isAuctionOnly, accessToken, playerSummary.vinculado]
+    [canQueryMercado, accessToken, playerSummary.inventoryItems]
   );
 
+  // Dispara siempre getMercadoEstado() al abrir un puesto de comercio/crafteo
   useEffect(() => {
-    if (isAuctionOnly || !accessToken || !playerSummary.vinculado) return;
+    if (!canQueryMercado) return;
     let cancelled = false;
 
     const fetchInitial = async () => {
       try {
         const res = await getMercadoEstado(accessToken);
         if (cancelled) return;
-        setMercado(normalizeMercadoEstado(res));
-        setError('');
+        const normalized = normalizeMercadoEstado(res, playerSummary.inventoryItems);
+        if (!normalized) {
+          setMercado(null);
+          setLoadError('Respuesta inesperada de /api/meowl/mercado/estado.');
+          return;
+        }
+        setMercado(normalized);
+        setLoadError('');
       } catch (err) {
         if (cancelled) return;
-        const msg =
-          err instanceof MeowlApiError
-            ? err.message
-            : 'No se pudo cargar el estado del Mercado Negro.';
-        setError(msg);
+        setMercado(null);
+        setLoadError(formatApiError(err, 'No se pudo cargar el estado del Mercado Negro.'));
       } finally {
         if (!cancelled) setLoading(false);
       }
@@ -99,15 +123,24 @@ const MercadoTradeModal = ({
     return () => {
       cancelled = true;
     };
-  }, [isAuctionOnly, accessToken, playerSummary.vinculado]);
+  }, [canQueryMercado, accessToken, initialMode, playerSummary.inventoryItems]);
 
   const syncAfterOperation = useCallback(
     (res, fallbackDelta, fallbackMsg) => {
       const prevEfectivo = mercado ? mercado.efectivo : null;
       const serverNewCash =
-        res?.saldo_actual ?? res?.efectivo ?? res?.nuevo_saldo ?? res?.saldo ?? null;
+        res?.saldo_efectivo ??
+        res?.saldo_actual ??
+        res?.efectivo ??
+        res?.nuevo_saldo ??
+        res?.saldo ??
+        null;
 
-      if (serverNewCash !== null && prevEfectivo !== null && Number.isFinite(Number(serverNewCash))) {
+      if (
+        serverNewCash !== null &&
+        prevEfectivo !== null &&
+        Number.isFinite(Number(serverNewCash))
+      ) {
         const exactDelta = Number(serverNewCash) - prevEfectivo;
         if (exactDelta !== 0 && onApplyCoinsDelta) onApplyCoinsDelta(exactDelta);
       } else if (fallbackDelta && onApplyCoinsDelta) {
@@ -115,7 +148,7 @@ const MercadoTradeModal = ({
       }
 
       setFeedback(String(res?.mensaje || res?.message || fallbackMsg));
-      setError('');
+      setActionError('');
       loadMercado(true);
       if (onRefreshProgress) onRefreshProgress();
     },
@@ -125,14 +158,14 @@ const MercadoTradeModal = ({
   const handleConfirmBuy = async (item, qty, estimatedTotal) => {
     if (busy || !accessToken) return;
     setBusy(true);
-    setError('');
+    setActionError('');
     setFeedback('');
     try {
       const res = await comprarMercado(accessToken, item.id, qty);
       const paid = Number(res?.total_pagado ?? res?.total ?? estimatedTotal) || estimatedTotal;
       syncAfterOperation(res, -paid, `Compraste x${qty} ${item.nombre}.`);
     } catch (err) {
-      setError(err instanceof MeowlApiError ? err.message : 'No se pudo completar la compra.');
+      setActionError(formatApiError(err, 'No se pudo completar la compra.'));
     } finally {
       setBusy(false);
     }
@@ -141,7 +174,7 @@ const MercadoTradeModal = ({
   const handleConfirmSellLoot = async (item, qty, estimatedGain) => {
     if (busy || !accessToken || !item) return;
     setBusy(true);
-    setError('');
+    setActionError('');
     setFeedback('');
     try {
       const res = await venderMercado(accessToken, item.apiItem, qty);
@@ -153,7 +186,7 @@ const MercadoTradeModal = ({
         `Vendiste x${qty} ${item.nombre} por +${fmtNum(gain)} coins.`
       );
     } catch (err) {
-      setError(err instanceof MeowlApiError ? err.message : 'No se pudo completar la venta.');
+      setActionError(formatApiError(err, 'No se pudo completar la venta.'));
     } finally {
       setBusy(false);
     }
@@ -162,7 +195,7 @@ const MercadoTradeModal = ({
   const handleConfirmSellGold = async (qty, estimatedGain) => {
     if (busy || !accessToken) return;
     setBusy(true);
-    setError('');
+    setActionError('');
     setFeedback('');
     try {
       const res = await venderOroMercado(accessToken, qty);
@@ -174,7 +207,7 @@ const MercadoTradeModal = ({
         `Vendiste ${qty} lingote(s) de oro por +${fmtNum(gain)} coins.`
       );
     } catch (err) {
-      setError(err instanceof MeowlApiError ? err.message : 'No se pudo vender el oro.');
+      setActionError(formatApiError(err, 'No se pudo vender el oro.'));
     } finally {
       setBusy(false);
     }
@@ -183,13 +216,13 @@ const MercadoTradeModal = ({
   const handleConfirmCraft = async (receta) => {
     if (busy || !accessToken || !receta) return;
     setBusy(true);
-    setError('');
+    setActionError('');
     setFeedback('');
     try {
       const res = await craftearMercado(accessToken, receta.apiReceta);
       syncAfterOperation(res, -(receta.costoCoins || 0), `Forjaste ${receta.nombre} con éxito.`);
     } catch (err) {
-      setError(err instanceof MeowlApiError ? err.message : 'No se pudo forjar la receta.');
+      setActionError(formatApiError(err, 'No se pudo forjar la receta.'));
     } finally {
       setBusy(false);
     }
@@ -206,9 +239,20 @@ const MercadoTradeModal = ({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {mercado && !isAuctionOnly && (
-            <span className="font-portal-mono text-[11px] px-2.5 py-1 rounded-lg bg-portal-inner border border-portal-inner-border text-amber-300 font-bold tabular-nums">
+          {!isAuctionOnly && mercado && (
+            <span
+              title="Efectivo en mano"
+              className="font-portal-mono text-[11px] px-2.5 py-1 rounded-lg bg-portal-inner border border-portal-inner-border text-amber-300 font-bold tabular-nums"
+            >
               {fmtNum(mercado.efectivo)} coins
+            </span>
+          )}
+          {!isAuctionOnly && !mercado && !loading && fallbackCash !== null && (
+            <span
+              title="Saldo de referencia de tu perfil (última lectura)"
+              className="font-portal-mono text-[10px] px-2 py-1 rounded-lg bg-portal-inner border border-portal-inner-border text-portal-muted tabular-nums"
+            >
+              Ref: {fmtNum(fallbackCash)} c
             </span>
           )}
           <button
@@ -241,15 +285,31 @@ const MercadoTradeModal = ({
           <p className="font-portal-mono text-xs text-portal-muted">Consultando puesto en vivo...</p>
         </div>
       ) : !mercado ? (
-        <div className="bg-portal-inner border border-portal-inner-border rounded-xl p-4 flex flex-col gap-3 text-xs text-portal-muted">
-          <p>{error || 'El Mercado Negro está en pausa nocturna por el momento.'}</p>
-          <div>
+        <div
+          role="alert"
+          className="bg-portal-danger/10 border border-portal-danger/40 rounded-xl p-4 flex flex-col gap-3 text-xs"
+        >
+          <div className="flex items-start gap-2 text-portal-danger">
+            <span className="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">
+              error
+            </span>
+            <div className="flex flex-col gap-1 min-w-0">
+              <strong className="font-display text-sm">No se pudo conectar con el puesto</strong>
+              <p className="font-portal-mono text-[11px] break-words leading-relaxed">
+                {loadError || 'El servidor de Meowl no respondió en /api/meowl/mercado/estado.'}
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center justify-end">
             <button
               type="button"
               onClick={() => loadMercado(false)}
-              className="min-h-[34px] px-3.5 py-1.5 rounded-lg bg-portal-surface border border-portal-border hover:border-portal-accent text-portal-text font-medium"
+              className="min-h-[36px] px-4 py-1.5 rounded-xl bg-portal-accent text-portal-on-accent font-display text-xs font-bold inline-flex items-center gap-1.5 hover:opacity-90"
             >
-              Reintentar
+              <span className="material-symbols-outlined text-[16px]" aria-hidden="true">
+                refresh
+              </span>
+              <span>Reintentar</span>
             </button>
           </div>
         </div>
@@ -261,8 +321,10 @@ const MercadoTradeModal = ({
               className="p-3 rounded-xl bg-portal-danger/10 border border-portal-danger/40 text-xs text-portal-danger"
             >
               Estás en prisión
-              {mercado.minutosPrision > 0 ? ` (${fmtNum(mercado.minutosPrision)} min restantes)` : ''}.
-              No puedes operar en el Mercado Negro hasta recuperar tu libertad.
+              {mercado.minutosPrision > 0
+                ? ` (${fmtNum(mercado.minutosPrision)} min restantes)`
+                : ''}
+              . No puedes operar en el Mercado Negro hasta recuperar tu libertad.
             </div>
           )}
 
@@ -275,12 +337,12 @@ const MercadoTradeModal = ({
             </div>
           )}
 
-          {error && (
+          {actionError && (
             <div
               role="alert"
               className="p-2.5 rounded-xl bg-portal-danger/10 border border-portal-danger/40 text-xs text-portal-danger"
             >
-              {error}
+              {actionError}
             </div>
           )}
 

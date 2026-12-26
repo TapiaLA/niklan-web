@@ -28,11 +28,12 @@ const TouchControls = ({
   onOpenBackpack,
 }) => {
   if (!gameReady || isModalOpen) return null;
+  const isWorldScene = sceneMode !== 'arcade';
 
   return (
     <>
-      {/* Botones de utilidad superior derecha (Solo en la Plaza: Chat y Mochila) */}
-      {sceneMode === 'plaza' && (
+      {/* Botones de utilidad superior derecha (Plaza y Callejón: Chat y Mochila) */}
+      {isWorldScene && (
         <div
           style={
             isFullscreen
@@ -101,8 +102,8 @@ const TouchControls = ({
             isFullscreen ? '' : 'bottom-3 right-3'
           }`}
         >
-          {/* Etiqueta de edificio cercano (Plaza) */}
-          {sceneMode === 'plaza' && nearbyLandmark && (
+          {/* Etiqueta de edificio/NPC cercano (Plaza o Callejón) */}
+          {isWorldScene && nearbyLandmark && (
             <span className="font-portal-mono text-[10px] px-2.5 py-0.5 rounded-full bg-portal-bg/85 border border-portal-accent/55 text-portal-accent max-w-[150px] truncate shadow">
               {nearbyLandmark.label}
             </span>
@@ -140,10 +141,10 @@ const TouchControls = ({
 
           {/* Arco ergonómico: Botón secundario B (izquierda) + Botón principal A (derecha) */}
           <div className="pointer-events-auto flex items-end gap-3" style={TOUCH_LOCK_STYLE}>
-            {/* Botón B (Mediano): Correr en Plaza / Dash direccional en Arcade */}
+            {/* Botón B (Mediano): Correr en exploración / Dash direccional en Arcade */}
             <button
               type="button"
-              aria-label={sceneMode === 'plaza' ? 'Correr (B)' : 'Dash evasivo (B)'}
+              aria-label={isWorldScene ? 'Correr (B)' : 'Dash evasivo (B)'}
               style={TOUCH_LOCK_STYLE}
               onPointerDown={onSecondaryPress}
               onPointerUp={onSecondaryRelease}
@@ -153,7 +154,7 @@ const TouchControls = ({
               }}
               onContextMenu={(e) => e.preventDefault()}
               className={`relative mb-1 w-12 h-12 rounded-full border-2 flex flex-col items-center justify-center shadow-xl transition-colors ${
-                sceneMode === 'plaza'
+                isWorldScene
                   ? sprintPressed
                     ? 'bg-portal-accent/85 border-portal-accent text-portal-on-accent'
                     : 'bg-portal-surface/75 backdrop-blur-sm border-portal-border text-portal-text'
@@ -179,15 +180,15 @@ const TouchControls = ({
               </span>
             </button>
 
-            {/* Botón A (Grande, contextual): Interactuar en Plaza / Pulso en Arcade */}
+            {/* Botón A (Grande, contextual): Interactuar en exploración / Pulso en Arcade */}
             <button
               type="button"
-              aria-label={sceneMode === 'plaza' ? 'Interactuar (A)' : 'Ataque de pulso (A)'}
+              aria-label={isWorldScene ? 'Interactuar (A)' : 'Ataque de pulso (A)'}
               style={TOUCH_LOCK_STYLE}
               onPointerDown={onActionPress}
               onContextMenu={(e) => e.preventDefault()}
               className={`relative w-16 h-16 rounded-full border-2 flex flex-col items-center justify-center shadow-xl transition-colors ${
-                sceneMode === 'plaza'
+                isWorldScene
                   ? nearbyLandmark
                     ? 'bg-portal-accent/90 border-portal-accent text-portal-on-accent'
                     : 'bg-portal-surface/75 backdrop-blur-sm border-portal-border text-portal-muted'
@@ -205,7 +206,7 @@ const TouchControls = ({
                   className="material-symbols-outlined text-[26px] pointer-events-none"
                   aria-hidden="true"
                 >
-                  {sceneMode === 'plaza' ? 'touch_app' : 'bolt'}
+                  {isWorldScene ? 'touch_app' : 'bolt'}
                 </span>
               )}
               <span className="absolute -bottom-1 -right-1 w-5 h-5 rounded-full bg-portal-bg border border-portal-border font-portal-mono text-[10px] font-bold text-portal-accent flex items-center justify-center">

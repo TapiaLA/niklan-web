@@ -60,6 +60,7 @@ export const extractPlayerSummary = (perfilRaw, user) => {
       rango: '',
       esPresidente: false,
       coins: null,
+      efectivo: null,
       mascota: null,
       inventoryItems: [],
     };
@@ -77,6 +78,7 @@ export const extractPlayerSummary = (perfilRaw, user) => {
       rango: '',
       esPresidente: false,
       coins: null,
+      efectivo: null,
       mascota: null,
       inventoryItems: [],
     };
@@ -130,6 +132,7 @@ export const extractPlayerSummary = (perfilRaw, user) => {
     rango: String(identidad.rango ?? root.rango ?? '').trim(),
     esPresidente: Boolean(nacion.es_presidente ?? root.es_presidente),
     coins,
+    efectivo,
     mascota: hasMascota ? rawMascota : null,
     inventoryItems,
   };

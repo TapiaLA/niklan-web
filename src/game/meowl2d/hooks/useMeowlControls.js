@@ -93,8 +93,8 @@ export const useMeowlControls = ({
       const code = event.code || '';
       const key = (event.key || '').toLowerCase();
 
-      // Atajos de utilidad de la Plaza (T: Chat, I: Mochila) — permiten abrir y cerrar toggle
-      if (sceneMode === 'plaza' && !event.repeat) {
+      // Atajos de utilidad en escenas de exploración (Plaza / Callejón: T Chat, I Mochila)
+      if (sceneMode !== 'arcade' && !event.repeat) {
         if (key === 't') {
           event.preventDefault();
           setActiveDialog((prev) => (prev === 'chat' ? null : 'chat'));
@@ -207,7 +207,7 @@ export const useMeowlControls = ({
   }, [gameRef]);
 
   const handleSecondaryPress = useCallback(() => {
-    if (sceneMode === 'plaza') {
+    if (sceneMode !== 'arcade') {
       setSprintPressed(true);
       inputRef.current.sprintHeld = true;
       gameRef.current?.setSprintHeld(true);

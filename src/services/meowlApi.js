@@ -182,3 +182,38 @@ export const finalizarJuego = (accessToken, payload) =>
     accessToken,
     body: payload,
   });
+
+// Fase 1A — Callejón del Mercado Negro (Comercio y Crafteo en vivo)
+export const getMercadoEstado = (accessToken) =>
+  requestMeowlApi('/api/meowl/mercado/estado', {
+    method: 'GET',
+    accessToken,
+  });
+
+export const comprarMercado = (accessToken, item_id, cantidad) =>
+  requestMeowlApi('/api/meowl/mercado/comprar', {
+    method: 'POST',
+    accessToken,
+    body: { item_id, cantidad },
+  });
+
+export const venderMercado = (accessToken, item, cantidad) =>
+  requestMeowlApi('/api/meowl/mercado/vender', {
+    method: 'POST',
+    accessToken,
+    body: { item, cantidad },
+  });
+
+export const venderOroMercado = (accessToken, cantidad) =>
+  requestMeowlApi('/api/meowl/mercado/vender-oro', {
+    method: 'POST',
+    accessToken,
+    body: { cantidad },
+  });
+
+export const craftearMercado = (accessToken, receta) =>
+  requestMeowlApi('/api/meowl/mercado/craftear', {
+    method: 'POST',
+    accessToken,
+    body: { receta },
+  });

@@ -1,8 +1,11 @@
+import { getNpcDefinition, isNpcDialogId } from '../../../game/meowl2d/npcCatalog';
 import LandmarkModal from './LandmarkModal';
 import ArcadeResultModal from './ArcadeResultModal';
 import BackpackModal from './BackpackModal';
 import ChatModal from './ChatModal';
 import ControlsModal from './ControlsModal';
+import NpcDialogModal from './NpcDialogModal';
+import MercadoTradeModal from './MercadoTradeModal';
 
 const LANDMARK_DIALOGS = ['kiosco', 'palacio', 'mercado_negro', 'portal_arcade'];
 
@@ -15,16 +18,31 @@ const MeowlModals = ({
   sceneMode,
   session,
   blurAndFocusCanvas,
+  onOpenDialog,
   onSendBubble,
   onCloseDialog,
 }) => {
   if (runtimeError) return null;
 
   const isLandmarkDialog = LANDMARK_DIALOGS.indexOf(activeDialog) !== -1;
+  const isNpcDialog = isNpcDialogId(activeDialog);
+  const isTradeDialog = typeof activeDialog === 'string' && activeDialog.indexOf('trade:') === 0;
+  const tradeMode = isTradeDialog ? activeDialog.slice(6) : null;
 
   return (
     <>
-      {activeDialog && (
+      {/* Caja inferior estilo Pokémon para NPCs */}
+      {isNpcDialog && (
+        <NpcDialogModal
+          key={activeDialog}
+          npc={getNpcDefinition(activeDialog)}
+          onSelectAction={(actionId) => onOpenDialog(actionId)}
+          onClose={onCloseDialog}
+        />
+      )}
+
+      {/* Modales centrados / bottom-sheet para edificios, comercio y utilidades */}
+      {activeDialog && !isNpcDialog && (
         <div
           role="dialog"
           aria-modal="true"
@@ -33,7 +51,9 @@ const MeowlModals = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg max-h-[90%] overflow-y-auto bg-portal-surface border border-portal-border rounded-2xl p-4 sm:p-5 shadow-2xl flex flex-col gap-3.5"
+            className={`w-full ${
+              isTradeDialog ? 'max-w-xl' : 'max-w-lg'
+            } max-h-[90%] overflow-y-auto bg-portal-surface border border-portal-border rounded-2xl p-4 sm:p-5 shadow-2xl flex flex-col gap-3.5`}
           >
             {isLandmarkDialog && (
               <LandmarkModal
@@ -47,6 +67,18 @@ const MeowlModals = ({
                 startingArcade={session.startingArcade}
                 startError={session.startError}
                 onStartArcade={session.handleArcadeStart}
+                onClose={onCloseDialog}
+              />
+            )}
+            {isTradeDialog && (
+              <MercadoTradeModal
+                key={tradeMode}
+                initialMode={tradeMode}
+                accessToken={session.accessToken}
+                playerSummary={session.playerSummary}
+                subastasActivas={session.subastasActivas}
+                onApplyCoinsDelta={session.applyCoinsDelta}
+                onRefreshProgress={session.refreshServerProgress}
                 onClose={onCloseDialog}
               />
             )}

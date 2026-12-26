@@ -24,7 +24,11 @@ export const MeowlTopBar = ({
         Alpha 0.1
       </span>
       <span className="hidden md:inline font-portal-mono text-[11px] text-portal-muted truncate">
-        {sceneMode === 'plaza' ? 'Plaza de Salvatierra' : 'Arena · Cacería Arcade'}
+        {sceneMode === 'plaza'
+          ? 'Plaza de Salvatierra'
+          : sceneMode === 'callejon'
+            ? 'Callejón del Mercado Negro'
+            : 'Arena · Cacería Arcade'}
       </span>
     </div>
 
@@ -196,7 +200,7 @@ export const MeowlOverlayHud = ({
         </div>
       )}
 
-      {juegoEstado && sceneMode === 'plaza' && !isCompactHud && (
+      {juegoEstado && sceneMode !== 'arcade' && !isCompactHud && (
         <div className="hidden sm:inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-portal-bg/85 backdrop-blur-md border border-portal-border font-portal-mono text-[11px] text-portal-muted tabular-nums">
           <span>Arcade hoy:</span>
           <strong className="text-portal-success">{fmtNum(juegoEstado.restanteHoy)}</strong>

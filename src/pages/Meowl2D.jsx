@@ -115,6 +115,7 @@ const Meowl2D = () => {
         season: activeSeason,
         onReady: () => setReadyMountKey(engineMountKey),
         onError: (msg) => setRuntimeError(msg),
+        onSceneChange: (nextScene) => setSceneMode(nextScene),
         onInteract: (landmarkId) => {
           session.setStartError('');
           setActiveDialog(landmarkId);
@@ -156,7 +157,11 @@ const Meowl2D = () => {
   }, []);
 
   const handleRetireArcade = useCallback(() => gameRef.current?.retireArcade(), []);
-  const closeDialog = useCallback(() => setActiveDialog(null), []);
+  const { focusCanvas } = controls;
+  const closeDialog = useCallback(() => {
+    setActiveDialog(null);
+    focusCanvas();
+  }, [focusCanvas]);
 
   return (
     <div className="w-full max-w-6xl mx-auto px-3 sm:px-6 lg:px-8 py-4 lg:py-6 overflow-x-hidden">
@@ -248,6 +253,7 @@ const Meowl2D = () => {
               sceneMode={sceneMode}
               session={session}
               blurAndFocusCanvas={controls.blurAndFocusCanvas}
+              onOpenDialog={(nextDialog) => setActiveDialog(nextDialog)}
               onSendBubble={handleSendLocalBubble}
               onCloseDialog={closeDialog}
             />

@@ -1,49 +1,15 @@
 import kaplay from 'kaplay';
 import { getThemePalette, resolvePetSpecies, resolvePlayerCloakTheme } from './palette';
-import { loadAllSprites } from './sprites';
-import { registerPlazaScene } from './scenes/plazaScene';
-import { registerArcadeScene } from './scenes/arcadeScene';
+import { loadSpritesByGroup } from './sprites';
+import { ensureSafari15Compatibility, isMobileOrIOSDevice } from './engine/safariCompat';
+import { getSpriteGroupsForScene, registerAllScenes } from './engine/sceneRegistry';
 
-/**
- * Polyfill mínimo para Array.prototype.at (usado internamente por KAPLAY v3001;
- * Safari iOS 15.0–15.3 no lo incluye nativamente).
- */
-const ensureSafari15Compatibility = () => {
-  if (typeof Array.prototype.at !== 'function') {
-    Object.defineProperty(Array.prototype, 'at', {
-      value(index) {
-        const len = this.length >>> 0;
-        const rel = Number(index) || 0;
-        const k = rel >= 0 ? rel : len + rel;
-        if (k < 0 || k >= len) return undefined;
-        return this[k];
-      },
-      writable: true,
-      enumerable: false,
-      configurable: true,
-    });
-  }
-};
-
-/**
- * Detecta iOS / dispositivos móviles para fijar pixelDensity: 1
- * y activar viewport fullscreen automático en móviles.
- */
-export const isMobileOrIOSDevice = () => {
-  if (typeof navigator === 'undefined') return false;
-  const ua = navigator.userAgent || '';
-  const isIOS =
-    /iPad|iPhone|iPod/i.test(ua) ||
-    (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
-  const isMobile = /Android|webOS|Mobile|Opera Mini|IEMobile/i.test(ua);
-  const isSmallScreen = typeof window !== 'undefined' && window.innerWidth < 1024;
-  return isIOS || isMobile || isSmallScreen;
-};
+export { isMobileOrIOSDevice };
 
 /**
  * Monta una instancia aislada de KAPLAY sobre un <canvas> explícito de React
- * con teclado global inmediato (sin clic previo), joystick analógico 360°,
- * ciclo de 4 fases + temporadas festivas y limpieza estricta compatible con iOS 15.
+ * con carga modular de sprites por escena, navegación multi-escena (goToScene),
+ * teclado global inmediato, joystick analógico 360° y compatibilidad Safari iOS 15.
  */
 export const createMeowl2DGame = ({
   canvasEl,
@@ -54,6 +20,7 @@ export const createMeowl2DGame = ({
   season = 'none',
   onReady,
   onError,
+  onSceneChange,
   onInteract,
   onNearbyChange,
   onArcadeHud,
@@ -72,7 +39,6 @@ export const createMeowl2DGame = ({
     ? 1
     : Math.min(window.devicePixelRatio || 1, 2);
 
-  // Dimensiones explícitas antes de inicializar WebGL (nunca 0x0 en Safari iOS 15)
   canvasEl.tabIndex = 0;
   canvasEl.width = initialW * pixelDensity;
   canvasEl.height = initialH * pixelDensity;
@@ -98,6 +64,7 @@ export const createMeowl2DGame = ({
   let destroyed = false;
   let ready = false;
   let dialogOpen = false;
+  let sceneTransitionSeq = 0;
   let actionHandler = null;
   let dashHandler = null;
   let retireHandler = null;
@@ -118,7 +85,6 @@ export const createMeowl2DGame = ({
     if (onError) onError(msg || fallbackMsg);
   };
 
-  // Listener de pérdida de contexto WebGL (típico en iOS bajo presión de memoria)
   const handleContextLost = (event) => {
     event.preventDefault();
     reportError(
@@ -151,7 +117,6 @@ export const createMeowl2DGame = ({
     });
   }
 
-  // Estado compartido de teclado global + vector analógico continuo [-1, 1]
   const fallbackInput = {
     analog: { x: 0, y: 0 },
     keyboard: { up: false, down: false, left: false, right: false, shift: false },
@@ -188,6 +153,33 @@ export const createMeowl2DGame = ({
     petSpecies,
   };
 
+  const resetSceneHandlers = () => {
+    actionHandler = null;
+    dashHandler = null;
+    retireHandler = null;
+    resizeHandler = null;
+    chatBubbleHandler = null;
+  };
+
+  // Transición generalizada con carga bajo demanda de los sprites requeridos por la escena
+  const goToScene = (sceneName, params = {}) => {
+    if (destroyed || !ready) return;
+    const seq = ++sceneTransitionSeq;
+    clearAllInputs();
+
+    const groups = getSpriteGroupsForScene(sceneName, season);
+    loadSpritesByGroup(k, { theme, season, cloakTheme, petSpecies, groups })
+      .then(() => {
+        if (destroyed || seq !== sceneTransitionSeq) return;
+        resetSceneHandlers();
+        k.go(sceneName, params);
+        focusCanvas();
+      })
+      .catch((err) => {
+        reportError(err, `No se pudieron cargar las texturas de la escena "${sceneName}".`);
+      });
+  };
+
   const bridge = {
     getProfile: () => normalizedProfile,
     getTheme: () => theme,
@@ -199,6 +191,10 @@ export const createMeowl2DGame = ({
     },
     getAnalogInput: () => getInputState().analog,
     getKeyboardInput: () => getInputState().keyboard,
+    goToScene,
+    onSceneChange: (sceneName) => {
+      if (!destroyed && onSceneChange) onSceneChange(sceneName);
+    },
     onInteract: (id) => {
       if (!destroyed && onInteract) onInteract(id);
     },
@@ -228,47 +224,37 @@ export const createMeowl2DGame = ({
     },
   };
 
-  // Sincronizar cámara y viewport tras giro de pantalla / fullscreen (debounce 150ms para Safari iOS)
   const scheduleViewportSync = () => {
     if (destroyed) return;
-    if (resizeDebounceTimer) {
-      window.clearTimeout(resizeDebounceTimer);
-    }
+    if (resizeDebounceTimer) window.clearTimeout(resizeDebounceTimer);
     resizeDebounceTimer = window.setTimeout(() => {
       resizeDebounceTimer = null;
-      if (destroyed || !ready) return;
-      if (resizeHandler) {
-        resizeHandler();
-      }
+      if (!destroyed && ready && resizeHandler) resizeHandler();
     }, 150);
   };
 
   if (typeof k.onResize === 'function') {
     k.onResize(() => {
-      if (!destroyed && ready && resizeHandler) {
-        resizeHandler();
-      }
+      if (!destroyed && ready && resizeHandler) resizeHandler();
     });
   }
 
   if (typeof ResizeObserver !== 'undefined') {
-    resizeObserver = new ResizeObserver(() => {
-      scheduleViewportSync();
-    });
+    resizeObserver = new ResizeObserver(scheduleViewportSync);
     resizeObserver.observe(containerEl);
   }
   window.addEventListener('resize', scheduleViewportSync);
   window.addEventListener('orientationchange', scheduleViewportSync);
 
-  // Cargar sprites procedurales con fase del día + temporada y arrancar en la Plaza
-  loadAllSprites(k, { cloakTheme, petSpecies, theme, season })
+  // Carga inicial únicamente de grupos necesarios para la Plaza (cuida VRAM en Safari iOS 15)
+  const initialGroups = getSpriteGroupsForScene('plaza', season);
+  loadSpritesByGroup(k, { theme, season, cloakTheme, petSpecies, groups: initialGroups })
     .then(() => {
       if (destroyed) return;
       try {
-        registerPlazaScene(k, bridge);
-        registerArcadeScene(k, bridge);
+        registerAllScenes(k, bridge);
         ready = true;
-        k.go('plaza');
+        k.go('plaza', { spawnId: 'default' });
         focusCanvas();
         if (onReady) onReady();
       } catch (err) {
@@ -280,29 +266,12 @@ export const createMeowl2DGame = ({
     });
 
   return {
-    goToPlaza: () => {
-      if (destroyed || !ready) return;
-      clearAllInputs();
-      dashHandler = null;
-      retireHandler = null;
-      resizeHandler = null;
-      chatBubbleHandler = null;
-      k.go('plaza');
-      focusCanvas();
-    },
-    goToArcade: () => {
-      if (destroyed || !ready) return;
-      clearAllInputs();
-      actionHandler = null;
-      dashHandler = null;
-      resizeHandler = null;
-      chatBubbleHandler = null;
-      k.go('arcade');
-      focusCanvas();
-    },
+    goToScene,
+    goToPlaza: (params = {}) => goToScene('plaza', params),
+    goToCallejon: (params = {}) => goToScene('callejon', params),
+    goToArcade: (params = {}) => goToScene('arcade', params),
     retireArcade: () => {
-      if (destroyed || !ready) return;
-      if (retireHandler) retireHandler();
+      if (!destroyed && ready && retireHandler) retireHandler();
     },
     setDialogOpen: (open) => {
       dialogOpen = Boolean(open);
@@ -327,31 +296,19 @@ export const createMeowl2DGame = ({
       inp.analog.y = 0;
     },
     triggerAction: () => {
-      if (!destroyed && !dialogOpen && actionHandler) {
-        actionHandler();
-      }
+      if (!destroyed && !dialogOpen && actionHandler) actionHandler();
     },
     triggerDash: () => {
-      if (!destroyed && !dialogOpen && dashHandler) {
-        dashHandler();
-      }
+      if (!destroyed && !dialogOpen && dashHandler) dashHandler();
     },
     showChatBubble: (text) => {
-      if (!destroyed && chatBubbleHandler) {
-        chatBubbleHandler(text);
-      }
+      if (!destroyed && chatBubbleHandler) chatBubbleHandler(text);
     },
-    syncViewport: () => {
-      scheduleViewportSync();
-    },
+    syncViewport: scheduleViewportSync,
     destroy: () => {
       if (destroyed) return;
       destroyed = true;
-      actionHandler = null;
-      dashHandler = null;
-      retireHandler = null;
-      resizeHandler = null;
-      chatBubbleHandler = null;
+      resetSceneHandlers();
       if (resizeDebounceTimer) {
         window.clearTimeout(resizeDebounceTimer);
         resizeDebounceTimer = null;

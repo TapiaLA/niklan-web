@@ -295,16 +295,22 @@ export const useMeowlSession = ({
     [accessToken, refreshServerProgress]
   );
 
+  const applyCoinsDelta = useCallback((delta) => {
+    const num = Number(delta);
+    if (!Number.isFinite(num) || num === 0) return;
+    setCoinsBonus((prev) => prev + num);
+  }, []);
+
   const handleBackToPlaza = useCallback(() => {
     activeRunRef.current = { runId: null, isPractice: true };
     setArcadeResult(null);
     setActiveDialog(null);
     setSceneMode('plaza');
     setIsPracticeRun(false);
-    gameRef.current?.goToPlaza();
+    gameRef.current?.goToPlaza({ spawnId: 'portal_exit' });
   }, [setActiveDialog, setSceneMode, gameRef]);
 
-  // Datos extraídos para los diálogos de la Plaza
+  // Datos extraídos para los diálogos de la Plaza y el Callejón
   const capitalInfo = worldData.catalogosRaw?.naciones?.capital ?? null;
   const soberanasCount = Array.isArray(worldData.catalogosRaw?.naciones?.soberanas)
     ? worldData.catalogosRaw.naciones.soberanas.length
@@ -314,9 +320,13 @@ export const useMeowlSession = ({
     worldData.catalogosRaw?.mercado_negro ??
     null;
   const mercadoNegroItems = Array.isArray(mercadoNegro?.items) ? mercadoNegro.items : [];
+  const subastasActivas = Array.isArray(worldData.catalogosRaw?.subastas)
+    ? worldData.catalogosRaw.subastas
+    : [];
 
   return {
     loaded: worldData.loaded,
+    accessToken,
     playerSummary,
     displayCoins,
     juegoEstado,
@@ -324,6 +334,7 @@ export const useMeowlSession = ({
     soberanasCount,
     mercadoNegro,
     mercadoNegroItems,
+    subastasActivas,
     themePref,
     activeTheme,
     activePalette,
@@ -341,5 +352,7 @@ export const useMeowlSession = ({
     handleArcadeStart,
     handleArcadeEnd,
     handleBackToPlaza,
+    applyCoinsDelta,
+    refreshServerProgress,
   };
 };
